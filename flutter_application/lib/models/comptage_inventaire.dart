@@ -88,3 +88,31 @@ class ArticleInventaire {
     );
   }
 }
+
+/// Un lot présent dans un emplacement : l'opérateur le touche pour remplir
+/// la DLC et la DLV au lieu de les taper.
+class LotEmplacement {
+  const LotEmplacement({
+    required this.articleId,
+    required this.nomArticle,
+    required this.dlc,
+    required this.dlv,
+    required this.quantite,
+  });
+
+  final int articleId;
+  final String nomArticle;
+  final DateTime dlc;
+  final DateTime dlv;
+  final int quantite;
+
+  factory LotEmplacement.fromJson(Map<String, dynamic> json) {
+    return LotEmplacement(
+      articleId: (json['articleId'] as num).toInt(),
+      nomArticle: json['nomArticle'] as String,
+      dlc: DateTime.parse(json['dlc'] as String),
+      dlv: DateTime.parse(json['dlv'] as String),
+      quantite: (json['quantite'] as num).toInt(),
+    );
+  }
+}

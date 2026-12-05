@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, CheckSquare, ChevronRight, FileText, FileUp, Info, Receipt, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, CheckSquare, ChevronRight, Eye, FileText, FileUp, Info, Receipt, Search, X } from "lucide-react";
 import Sidebar from "../components/Sidebar";
+import PdfViewer from "../components/PdfViewer";
 import { getAccessToken } from "../services/authService";
 import "./css/AffectationSortie.css";
 
@@ -59,7 +60,126 @@ function AffectationSortie() {
   // Le bon de reste cree a la validation : un seul bon pour tous les manques.
   const [bonReste, setBonReste] = useState(null);
   const [impressionEnCours, setImpressionEnCours] = useState(false);
+  // Bon de commande : chargé au premier aperçu, puis gardé en mémoire.
+  const [bonCommande, setBonCommande] = useState(null);
+  const [apercuOuvert, setApercuOuvert] = useState(false);
+  const [chargementBon, setChargementBon] = useState(false);
+  // L'opérateur doit avoir vu le bon de commande avant de valider.
+  const [bonConsulte, setBonConsulte] = useState(false);
+  // Bon de livraison déjà enregistré sur la sortie ("uploads/…"), s'il y en a un.
+  const [bonLivraison, setBonLivraison] = useState(null);
   const cloture = statutJournal === "CLOTURE";
+  const nomBonLivraison = bonLivraison?.split("/").at(-1);
+
+  // Envoie le fichier, puis le rattache à la sortie. Renvoie son chemin.
+  const envoyerBonLivraison = async (fichier) => {
+    const formData = new FormData();
+    formData.append("file", fichier);
+    const upload = await fetch(`${springUrl}/upload`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    });
+    if (!upload.ok) {
+      throw new Error(
+        await lireMessageErreur(
+          upload,
+          `Envoi du bon de livraison impossible (${upload.status}).`,
+        ),
+      );
+    }
+    const chemin = await upload.text();
+
+    const response = await fetch(
+      `${springUrl}/journaux-mouvements/${id}/bon-livraison`,
+      {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ url: chemin }),
+      },
+    );
+    if (!response.ok) {
+      throw new Error(
+        await lireMessageErreur(
+          response,
+          `Bon de livraison non enregistré (${response.status}).`,
+        ),
+      );
+    }
+    return chemin;
+  };
+
+  const ouvrirBonLivraison = async () => {
+    if (!bonLivraison) return;
+    const fenetre = window.open("", "_blank");
+    try {
+      const response = await fetch(`${springUrl}/${bonLivraison}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        throw new Error(`Bon de livraison indisponible (${response.status}).`);
+      }
+      const adresse = URL.createObjectURL(await response.blob());
+      if (fenetre) fenetre.location.href = adresse;
+      else window.location.href = adresse;
+    } catch (erreur) {
+      fenetre?.close();
+      setError(erreur.message);
+    }
+  };
+
+  const ouvrirApercu = async () => {
+    if (bonCommande) {
+      setApercuOuvert(true);
+      return;
+    }
+    try {
+      setChargementBon(true);
+      setError("");
+      const response = await fetch(
+        `${springUrl}/journaux-mouvements/${id}/bon.pdf`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      if (!response.ok) {
+        throw new Error(
+          await lireMessageErreur(
+            response,
+            `Impossible d'afficher le bon de commande (${response.status}).`,
+          ),
+        );
+      }
+      const fichier = await response.blob();
+      setBonCommande({ fichier, url: URL.createObjectURL(fichier) });
+      setApercuOuvert(true);
+      setBonConsulte(true);
+    } catch (erreur) {
+      setError(erreur.message);
+    } finally {
+      setChargementBon(false);
+    }
+  };
+
+  // Libère l'adresse du PDF en quittant la page.
+  useEffect(
+    () => () => {
+      if (bonCommande) URL.revokeObjectURL(bonCommande.url);
+    },
+    [bonCommande],
+  );
+
+  // Échap ferme l'aperçu.
+  useEffect(() => {
+    if (!apercuOuvert) return undefined;
+    const fermer = (event) => {
+      if (event.key === "Escape") setApercuOuvert(false);
+    };
+    window.addEventListener("keydown", fermer);
+    return () => window.removeEventListener("keydown", fermer);
+  }, [apercuOuvert]);
 
   // Cherche le bon de reste de cette sortie (204 s'il n'y en a pas).
   const chargerBonReste = useCallback(
@@ -146,6 +266,7 @@ function AffectationSortie() {
         if (journalResponse.ok) {
           const journal = await journalResponse.json();
           setStatutJournal(journal.statut ?? "");
+          setBonLivraison(journal.urlBonLivraison ?? null);
 
           // Sortie deja cloturee : on retrouve son bon de reste pour le reimprimer.
           if (journal.statut === "CLOTURE") {
@@ -248,7 +369,11 @@ function AffectationSortie() {
   };
 
   const validerSortie = async () => {
-    if (cloture || validationEnCours) return;
+    if (cloture || validationEnCours || !bonConsulte) return;
+    if (!file && !bonLivraison) {
+      setError("Importez le bon de livraison avant de valider la sortie.");
+      return;
+    }
 
     // Sans picking, la validation reprend toute la commande dans un nouveau bon :
     // on demande confirmation pour ne pas le faire par erreur.
@@ -265,6 +390,13 @@ function AffectationSortie() {
     try {
       setValidationEnCours(true);
       setError("");
+      // Le bon de livraison est enregistré d'abord : si la validation échoue,
+      // il reste joint et n'aura pas à être réimporté.
+      if (file) {
+        const chemin = await envoyerBonLivraison(file);
+        setBonLivraison(chemin);
+        setFile(null);
+      }
       const mouvementsCrees = await appelerApiSortie();
 
       setStatutJournal("CLOTURE");
@@ -363,10 +495,10 @@ function AffectationSortie() {
           <div className="confirmation-layout">
             <aside className="confirmation-document">
               <span className="confirmation-eyebrow">Document client</span>
-              <h2>Pièce justificative</h2>
+              <h2>Bon de livraison</h2>
               <p>
-                Associez le document fourni par le client à cette sortie avant
-                validation.
+                Importez le bon de livraison signé par le client. Il est
+                obligatoire pour valider la sortie.
               </p>
 
               <div className="confirmation-journal-info">
@@ -377,26 +509,80 @@ function AffectationSortie() {
                 </div>
               </div>
 
-              <input
-                accept=".pdf,.png,.jpg,.jpeg"
-                hidden
-                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-                ref={fileInput}
-                type="file"
-              />
-              <button
-                className={`confirmation-upload ${file ? "has-file" : ""}`}
-                onClick={() => fileInput.current?.click()}
-                type="button"
-              >
-                {file ? <CheckSquare size={22} /> : <FileUp size={22} />}
-                <strong>{file ? file.name : "Importer un document"}</strong>
-                <small>
-                  {file
-                    ? "Cliquer pour remplacer"
-                    : "PDF, PNG ou JPG · 10 Mo maximum"}
-                </small>
-              </button>
+              <div className="confirmation-bon-commande">
+                {bonConsulte ? (
+                  <CheckCircle2 className="is-ok" size={18} />
+                ) : (
+                  <FileText size={18} />
+                )}
+                <div>
+                  <strong>Bon de commande</strong>
+                  <small>
+                    {bonConsulte ? "Consulté" : "À consulter avant validation"}
+                  </small>
+                </div>
+                <button
+                  disabled={chargementBon}
+                  onClick={ouvrirApercu}
+                  type="button"
+                >
+                  <Eye size={15} />
+                  {chargementBon ? "Chargement…" : "Aperçu"}
+                </button>
+              </div>
+
+              {bonLivraison && !file && (
+                <div className="confirmation-bon-commande">
+                  <CheckCircle2 className="is-ok" size={18} />
+                  <div>
+                    <strong>Bon de livraison joint</strong>
+                    <small title={nomBonLivraison}>{nomBonLivraison}</small>
+                  </div>
+                  <button onClick={ouvrirBonLivraison} type="button">
+                    <Eye size={15} />
+                    Ouvrir
+                  </button>
+                </div>
+              )}
+
+              {cloture ? (
+                !bonLivraison && (
+                  <p className="confirmation-sans-bon">
+                    Aucun bon de livraison n'a été joint à cette sortie.
+                  </p>
+                )
+              ) : (
+                <>
+                  <input
+                    accept=".pdf,.png,.jpg,.jpeg"
+                    hidden
+                    onChange={(event) =>
+                      setFile(event.target.files?.[0] ?? null)
+                    }
+                    ref={fileInput}
+                    type="file"
+                  />
+                  <button
+                    className={`confirmation-upload ${file ? "has-file" : ""}`}
+                    onClick={() => fileInput.current?.click()}
+                    type="button"
+                  >
+                    {file ? <CheckSquare size={22} /> : <FileUp size={22} />}
+                    <strong>
+                      {file
+                        ? file.name
+                        : bonLivraison
+                          ? "Remplacer le bon de livraison"
+                          : "Importer le bon de livraison"}
+                    </strong>
+                    <small>
+                      {file
+                        ? "Envoyé à la validation · cliquer pour remplacer"
+                        : "PDF, PNG ou JPG · 10 Mo maximum"}
+                    </small>
+                  </button>
+                </>
+              )}
             </aside>
 
             <section className="confirmation-picking">
@@ -504,10 +690,19 @@ function AffectationSortie() {
                   <Info size={16} />
                   {cloture
                     ? "Cette sortie est clôturée. Vous consultez son résumé."
-                    : "Vérifiez les quantités et le document avant validation."}
+                    : !bonConsulte
+                      ? "Consultez le bon de commande avant de valider."
+                      : !file && !bonLivraison
+                        ? "Importez le bon de livraison avant de valider."
+                        : "Vérifiez les quantités avant validation."}
                 </div>
                 <button
-                  disabled={cloture || validationEnCours}
+                  disabled={
+                    cloture ||
+                    validationEnCours ||
+                    !bonConsulte ||
+                    (!file && !bonLivraison)
+                  }
                   onClick={validerSortie}
                   type="button"
                 >
@@ -519,6 +714,38 @@ function AffectationSortie() {
           </div>
         </main>
       </section>
+
+      {apercuOuvert && bonCommande && (
+        <div
+          className="confirmation-apercu-fond"
+          onClick={() => setApercuOuvert(false)}
+          role="presentation"
+        >
+          <div
+            aria-label="Aperçu du bon de commande"
+            aria-modal="true"
+            className="confirmation-apercu"
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+          >
+            <header>
+              <strong>Bon de commande · Sortie #{id}</strong>
+              <button
+                aria-label="Fermer l'aperçu"
+                onClick={() => setApercuOuvert(false)}
+                type="button"
+              >
+                <X size={18} />
+              </button>
+            </header>
+            <PdfViewer
+              fichier={bonCommande.fichier}
+              nomFichier={`bon-commande-${id}.pdf`}
+              urlTelechargement={bonCommande.url}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

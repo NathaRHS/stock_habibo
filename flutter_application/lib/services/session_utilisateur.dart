@@ -9,6 +9,9 @@ class SessionUtilisateur {
   static int? userId;
   static String? nom;
 
+  /// Chemin de la photo de profil sur le serveur ; vide ou null s'il n'y en a pas.
+  static String? photo;
+
   static bool get connecte =>
       baseUrl != null && accessToken != null && userId != null;
 
@@ -17,11 +20,13 @@ class SessionUtilisateur {
     required String accessToken,
     required int userId,
     String? nom,
+    String? photo,
   }) {
     SessionUtilisateur.baseUrl = baseUrl;
     SessionUtilisateur.accessToken = accessToken;
     SessionUtilisateur.userId = userId;
     SessionUtilisateur.nom = nom;
+    SessionUtilisateur.photo = photo;
   }
 
   static void fermer() {
@@ -29,6 +34,7 @@ class SessionUtilisateur {
     accessToken = null;
     userId = null;
     nom = null;
+    photo = null;
   }
 
   /// "Jean Martin" donne "JM", "Jean" donne "JE" ; null si on ne connaît pas le nom.

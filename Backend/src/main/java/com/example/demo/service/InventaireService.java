@@ -1,7 +1,14 @@
 package com.example.demo.service;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,6 +24,7 @@ import com.example.demo.entity.JournalMouvement;
 import com.example.demo.entity.Rack;
 import com.example.demo.entity.User;
 import com.example.demo.entity.UserJournalMouvement;
+import com.example.demo.projection.LotEmplacementProjection;
 import com.example.demo.repository.ComptageInventaireRepository;
 import com.example.demo.repository.JournalMouvementRepository;
 import com.example.demo.repository.StockRepository;
@@ -64,6 +72,14 @@ public class InventaireService {
 
                 List<LigneControleInventaireResponse> lignes = new ArrayList<>();
 
+                // Ce qui a été compté, par emplacement : les lots (article + DLC + DLV)
+                // et les articles comptés à l'ancienne, sans dates.
+                Map<Long, Set<String>> lotsComptes = new HashMap<>();
+                Map<Long, Set<Long>> articlesSansDates = new HashMap<>();
+                // Premier comptage de chaque emplacement : date du stock attendu.
+                Map<Long, LocalDateTime> debutComptage = new HashMap<>();
+                Map<Long, Emplacement> emplacementsInventories = new LinkedHashMap<>();
+
                 // 4. Construire une ligne de contrôle pour chaque comptage
                 for (ComptageInventaire comptage : comptages) {
 
@@ -102,12 +118,68 @@ public class InventaireService {
                                         ecart,
                                         operateur == null ? null : operateur.getUsername(),
                                         operateur == null ? null : operateur.getId(),
-                                        operateur == null ? null : operateur.getImageUser());
+                                        operateur == null ? null : operateur.getImageUser(),
+                                        comptage.getDlc(),
+                                        comptage.getDlv(),
+                                        false);
 
                         lignes.add(ligne);
+
+                        Long emplacementId = emplacement.getId();
+                        emplacementsInventories.putIfAbsent(emplacementId, emplacement);
+                        if (comptage.getDlc() == null) {
+                                articlesSansDates.computeIfAbsent(emplacementId, id -> new HashSet<>())
+                                                .add(article.getId());
+                        } else {
+                                lotsComptes.computeIfAbsent(emplacementId, id -> new HashSet<>())
+                                                .add(cleLot(article.getId(), comptage.getDlc(), comptage.getDlv()));
+                        }
+                        LocalDateTime date = comptage.getDateComptage();
+                        if (date != null) {
+                                debutComptage.merge(emplacementId, date,
+                                                (a, b) -> a.isBefore(b) ? a : b);
+                        }
+                }
+
+                // 5. Lots attendus mais jamais scannés, dans les emplacements inventoriés.
+                // Un emplacement que personne n'a compté est ignoré : on ne sait pas
+                // s'il a été oublié. Dans un emplacement compté, un lot absent vaut 0.
+                for (Emplacement emplacement : emplacementsInventories.values()) {
+                        Long emplacementId = emplacement.getId();
+                        LocalDateTime date = debutComptage.getOrDefault(emplacementId, LocalDateTime.now());
+                        Set<String> comptes = lotsComptes.getOrDefault(emplacementId, Set.of());
+                        Set<Long> sansDates = articlesSansDates.getOrDefault(emplacementId, Set.of());
+
+                        for (LotEmplacementProjection lot : stockRepository.trouverLotsEmplacement(emplacementId, date)) {
+                                if (sansDates.contains(lot.getArticleId())
+                                                || comptes.contains(cleLot(lot.getArticleId(), lot.getDlc(), lot.getDlv()))) {
+                                        continue;
+                                }
+                                int attendu = lot.getQuantite() == null ? 0 : lot.getQuantite();
+                                lignes.add(new LigneControleInventaireResponse(
+                                                emplacementId,
+                                                emplacement.getNomEmplacement(),
+                                                emplacement.getRack().getNomRack(),
+                                                emplacement.getNumeroEtage(),
+                                                lot.getArticleId(),
+                                                lot.getNomArticle(),
+                                                attendu,
+                                                0,
+                                                (long) -attendu,
+                                                null,
+                                                null,
+                                                null,
+                                                lot.getDlc(),
+                                                lot.getDlv(),
+                                                true));
+                        }
                 }
 
                 return lignes;
+        }
+
+        private static String cleLot(Long articleId, LocalDate dlc, LocalDate dlv) {
+                return articleId + "|" + dlc + "|" + dlv;
         }
 
         // fonction pour récuperer l'inventaire complet

@@ -7,6 +7,9 @@ class Habibo {
   static const bleu = Color(0xFF064B9C);
   static const bleuDoux = Color(0xFFEAF2FA);
 
+  // Repère discret (onglet actif, pastille) : jamais en aplat.
+  static const jaune = Color(0xFFFFD84D);
+
   static const fond = Color(0xFFF7F8FA);
   static const surface = Colors.white;
   static const bordure = Color(0xFFDFE4E8);

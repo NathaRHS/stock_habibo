@@ -3,7 +3,10 @@ import 'package:flutter_application/models/ligne_picking.dart';
 import 'package:flutter_application/models/scan_ligne_response.dart';
 import 'package:flutter_application/screens/ecran_scan_sortie_maquette.dart';
 import 'package:flutter_application/services/picking_service.dart';
+import 'package:flutter_application/theme/habibo.dart';
+import 'package:flutter_application/widgets/barre_navigation.dart';
 import 'package:flutter_application/widgets/bouton_profil.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class EcranParcoursPickingMaquette extends StatefulWidget {
   const EcranParcoursPickingMaquette({
@@ -28,7 +31,9 @@ class EcranParcoursPickingMaquette extends StatefulWidget {
 
 class _EcranParcoursPickingMaquetteState
     extends State<EcranParcoursPickingMaquette> {
-  static const _bleu = Color(0xFF5A91D0);
+  /// Emplacements affichés par page du parcours (2 rangées de 5).
+  static const _parPage = 10;
+
   static const _bleuTexte = Color(0xFF1970DF);
 
   late final PickingService _pickingService;
@@ -39,6 +44,7 @@ class _EcranParcoursPickingMaquetteState
 
   bool _overlayOuvert = false;
   int _etapeSelectionnee = 0;
+  int _page = 0;
 
   @override
   void initState() {
@@ -76,7 +82,7 @@ class _EcranParcoursPickingMaquetteState
         final premiereNonTerminee = lignes.indexWhere(
           (ligne) => !_estTerminee(ligne.statut),
         );
-        _etapeSelectionnee = premiereNonTerminee >= 0 ? premiereNonTerminee : 0;
+        _allerALEtape(premiereNonTerminee >= 0 ? premiereNonTerminee : 0);
       });
     } catch (erreur) {
       if (!mounted) return;
@@ -97,8 +103,22 @@ class _EcranParcoursPickingMaquetteState
   }
 
   void _selectionnerEtape(int index) {
-    setState(() => _etapeSelectionnee = index);
+    setState(() => _allerALEtape(index));
   }
+
+  /// Sélectionne une étape et affiche la page du parcours qui la contient.
+  /// À appeler dans un setState.
+  void _allerALEtape(int index) {
+    _etapeSelectionnee = index;
+    _page = index ~/ _parPage;
+  }
+
+  int get _nombrePages => (_etapes.length / _parPage).ceil().clamp(1, 999);
+
+  /// Part des étapes terminées, entre 0 et 1.
+  double get _progression => _etapes.isEmpty
+      ? 0
+      : _etapes.where((e) => _estTerminee(e.statut)).length / _etapes.length;
 
   String _formaterDate(DateTime date) {
     final jour = date.day.toString().padLeft(2, '0');
@@ -126,7 +146,7 @@ class _EcranParcoursPickingMaquetteState
         final prochaine = _etapes.indexWhere(
           (ligne) => !_estTerminee(ligne.statut),
         );
-        if (prochaine >= 0) _etapeSelectionnee = prochaine;
+        if (prochaine >= 0) _allerALEtape(prochaine);
       }
     });
     if (resultat != null) {
@@ -192,7 +212,7 @@ class _EcranParcoursPickingMaquetteState
         final prochaine = _etapes.indexWhere(
           (ligne) => !_estTerminee(ligne.statut),
         );
-        if (prochaine >= 0) _etapeSelectionnee = prochaine;
+        if (prochaine >= 0) _allerALEtape(prochaine);
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -275,51 +295,50 @@ class _EcranParcoursPickingMaquetteState
     final etape = _etapes[_etapeSelectionnee];
 
     return Scaffold(
-      backgroundColor: const Color(0xFF1D1D1D),
+      backgroundColor: Colors.white,
+      // Le contenu passe sous la barre de navigation flottante.
+      extendBody: true,
+      bottomNavigationBar: BarreNavigation(
+        actif: OngletNavigation.journaux,
+        onSelection: (_) {},
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 492),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return SizedBox(
-                width: constraints.maxWidth,
-                height: constraints.maxHeight,
-                child: Stack(
-                  children: [
-                    _construirePage(etape),
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        ignoring: !_overlayOuvert,
-                        child: AnimatedOpacity(
-                          opacity: _overlayOuvert ? 1 : 0,
-                          duration: const Duration(milliseconds: 240),
-                          child: GestureDetector(
-                            onTap: _fermerProgression,
-                            child: Container(color: Colors.black12),
-                          ),
-                        ),
-                      ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _construirePage(etape),
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: !_overlayOuvert,
+                  child: AnimatedOpacity(
+                    opacity: _overlayOuvert ? 1 : 0,
+                    duration: const Duration(milliseconds: 240),
+                    child: GestureDetector(
+                      onTap: _fermerProgression,
+                      child: Container(color: Colors.black12),
                     ),
-                    Positioned(
-                      top: 0,
-                      left: 64,
-                      right: 64,
-                      child: IgnorePointer(
-                        ignoring: !_overlayOuvert,
-                        child: AnimatedSlide(
-                          offset: _overlayOuvert
-                              ? Offset.zero
-                              : const Offset(0, -1.25),
-                          duration: const Duration(milliseconds: 700),
-                          curve: Curves.easeInOutCubic,
-                          child: _construireOverlayCommandes(),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              );
-            },
+              ),
+              Positioned(
+                top: 0,
+                left: 64,
+                right: 64,
+                child: IgnorePointer(
+                  ignoring: !_overlayOuvert,
+                  child: AnimatedSlide(
+                    offset: _overlayOuvert
+                        ? Offset.zero
+                        : const Offset(0, -1.25),
+                    duration: const Duration(milliseconds: 700),
+                    curve: Curves.easeInOutCubic,
+                    child: _construireOverlayCommandes(),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -327,286 +346,404 @@ class _EcranParcoursPickingMaquetteState
   }
 
   Widget _construirePage(LignePicking etape) {
-    return ColoredBox(
-      color: _bleu,
-      child: SafeArea(
-        bottom: false,
-        child: Stack(
-          children: [
-            Column(
+    return SafeArea(
+      bottom: false,
+      child: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _construireEntete(),
-                _construireIntroduction(),
-                Expanded(child: _construireParcours()),
+                const SizedBox(height: 20),
+                _construireTitre(),
+                const SizedBox(height: 24),
+                _construirePagination(),
+                const SizedBox(height: 22),
+                _construireParcours(),
+                const SizedBox(height: 26),
+                _construireProgression(),
               ],
             ),
-            Positioned(
-              right: 28,
-              top: 278,
-              child: TextButton(
-                onPressed: _ouvrirProgression,
-                style: TextButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  padding: EdgeInsets.zero,
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  textStyle: const TextStyle(
-                    fontSize: 12,
-                    decoration: TextDecoration.underline,
-                    decorationColor: Colors.white,
-                  ),
-                ),
-
-                child: const Text('Voir la progression globale'),
+          ),
+          // La fiche remplit le reste de l'écran, jusqu'en bas.
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Builder(
+              builder: (contexteCorps) => _construireFiche(
+                etape,
+                MediaQuery.paddingOf(contexteCorps).bottom,
               ),
             ),
-            DraggableScrollableSheet(
-              initialChildSize: 0.38,
-              minChildSize: 0.32,
-              maxChildSize: 0.72,
-              snap: true,
-              snapSizes: const [0.38, 0.72],
-              builder: (context, scrollController) {
-                return _construireFiche(etape, scrollController);
-              },
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _construireEntete() {
-    return Container(
-      height: 80,
-      padding: const EdgeInsets.only(top: 12, left: 8, right: 34),
-      color: Colors.white,
-      child: Row(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Habibo.marge, 16, Habibo.marge, 0),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'HABIBO GROUP',
+                style: TextStyle(
+                  color: Habibo.texte,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              BoutonProfil(taille: 38, plein: true),
+            ],
+          ),
+          const SizedBox(height: 8),
           IconButton(
             tooltip: 'Retour',
             onPressed: () => Navigator.of(context).maybePop(),
+            padding: EdgeInsets.zero,
+            alignment: Alignment.centerLeft,
             icon: const Icon(
-              Icons.arrow_back_ios_new,
-              size: 20,
-              color: Color(0xFF3E3E3E),
+              LucideIcons.arrowLeft,
+              size: 28,
+              color: Habibo.bleu,
             ),
           ),
-          const Spacer(),
-          Text(
-            'Sessions',
-            style: TextStyle(color: Color(0xFFCECECE), fontSize: 11),
-          ),
-          SizedBox(width: 22),
-          Text(
-            'Se déconnecter',
-            style: TextStyle(color: Color(0xFF3E3E3E), fontSize: 11),
-          ),
-          SizedBox(width: 14),
-          BoutonProfil(taille: 32),
         ],
       ),
     );
   }
 
-  Widget _construireIntroduction() {
-    return Container(
-      width: double.infinity,
-      height: 180,
-      padding: const EdgeInsets.only(left: 18, top: 72),
-      color: const Color(0xFFE5F0FD),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _construireTitre() {
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: Habibo.marge),
+      child: Row(
         children: [
-          Text(
-            'Meilleur emplacement',
-            style: TextStyle(
-              color: Color(0xFF303030),
-              fontSize: 30,
-              height: 1,
-              fontWeight: FontWeight.w400,
-              letterSpacing: -1,
+          _EtoilesPleines(),
+          SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'MEILLEUR EMPLACEMENT',
+                  style: TextStyle(
+                    color: Habibo.texte,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w400,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'Triage par ordre.',
+                  style: TextStyle(color: Habibo.texte, fontSize: 12),
+                ),
+              ],
             ),
-          ),
-          SizedBox(height: 5),
-          Text(
-            'Les emplacements sont triés par ordre',
-            style: TextStyle(color: Color(0xFF303030), fontSize: 11),
           ),
         ],
       ),
+    );
+  }
+
+  /// Une pastille par page du parcours : bleue pour la page affichée.
+  Widget _construirePagination() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (var i = 0; i < _nombrePages; i++) ...[
+          if (i > 0) Container(width: 36, height: 1.5, color: Habibo.texte),
+          GestureDetector(
+            onTap: () => setState(() => _page = i),
+            behavior: HitTestBehavior.opaque,
+            child: Semantics(
+              button: true,
+              label: 'Page ${i + 1}',
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Container(
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: i == _page ? Habibo.bleu : Habibo.texte,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 
   Widget _construireParcours() {
+    final debut = _page * _parPage;
+    final fin = (debut + _parPage).clamp(0, _etapes.length);
+    final visibles = _etapes.sublist(debut, fin);
+
     final lignes = <Widget>[];
-    for (var debut = 0; debut < _etapes.length; debut += 5) {
-      final fin = (debut + 5).clamp(0, _etapes.length);
+    for (var i = 0; i < visibles.length; i += 5) {
+      final finLigne = (i + 5).clamp(0, visibles.length);
       lignes.add(
         _LigneParcours(
-          etapes: _etapes.sublist(debut, fin),
-          indexDepart: debut,
+          etapes: visibles.sublist(i, finLigne),
+          indexDepart: debut + i,
           indexSelectionne: _etapeSelectionnee,
           onSelection: _selectionnerEtape,
+          estTerminee: _estTerminee,
         ),
       );
-      if (fin < _etapes.length) lignes.add(const SizedBox(height: 38));
+      if (finLigne < visibles.length) lignes.add(const SizedBox(height: 16));
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(23, 62, 23, 0),
-      child: Column(mainAxisSize: MainAxisSize.min, children: lignes),
+      padding: const EdgeInsets.symmetric(horizontal: Habibo.marge),
+      child: Column(children: lignes),
     );
   }
 
-  Widget _construireFiche(
-    LignePicking etape,
-    ScrollController scrollController,
-  ) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(27)),
-      ),
-      child: SingleChildScrollView(
-        controller: scrollController,
-        padding: const EdgeInsets.fromLTRB(34, 10, 34, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 42,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 18),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFD2D2D2),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
-            ),
-            Text(
-              'Emplacement ${etape.nomEmplacement}',
-              style: const TextStyle(
-                color: Color(0xFF303030),
-                fontSize: 29,
-                fontWeight: FontWeight.w400,
-                letterSpacing: -1.2,
-              ),
-            ),
-            const SizedBox(height: 15),
-            Row(
-              children: [
-                const Text(
-                  'Quantité à prélever :',
-                  style: TextStyle(
-                    fontSize: 13,
-                    decoration: TextDecoration.underline,
-                    decorationColor: Color(0xFFBDBDBD),
+  /// Barre jaune de progression (étapes terminées) et accès au détail.
+  Widget _construireProgression() {
+    final progression = _progression;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Habibo.marge),
+      child: Align(
+        alignment: Alignment.center,
+        child: FractionallySizedBox(
+          widthFactor: 0.62,
+          child: Column(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: SizedBox(
+                  height: 24,
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: ColoredBox(
+                          color: Habibo.bleu.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      Positioned.fill(
+                        child: FractionallySizedBox(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: progression.clamp(0.0, 1.0),
+                          child: const ColoredBox(color: Habibo.jaune),
+                        ),
+                      ),
+                      Positioned.fill(
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 10),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '${(progression * 100).round()}%',
+                              style: const TextStyle(
+                                color: Habibo.texte,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 13),
-                Text(
-                  '${etape.quantiteConditionnementsAPrelever} packs',
-                  style: const TextStyle(color: _bleuTexte, fontSize: 13),
-                ),
-              ],
-            ),
-            const SizedBox(height: 22),
-            Row(
-              children: [
-                const Icon(
-                  Icons.push_pin_outlined,
-                  color: _bleuTexte,
-                  size: 16,
-                ),
-                const SizedBox(width: 7),
-                Text(
-                  etape.nomEmplacement,
-                  style: const TextStyle(color: _bleuTexte, fontSize: 12),
-                ),
-                const SizedBox(width: 8),
-                Container(width: 20, height: 1, color: const Color(0xFF909090)),
-                const SizedBox(width: 8),
-                Text(
-                  'Ordre ${etape.ordrePassage}',
-                  style: const TextStyle(color: _bleuTexte, fontSize: 12),
-                ),
-              ],
-            ),
-            const SizedBox(height: 22),
-            Row(
-              children: [
-                const Icon(
-                  Icons.calendar_month_outlined,
-                  color: Color(0xFF222222),
-                  size: 26,
-                ),
-                const SizedBox(width: 9),
-                Text(
-                  'DLC : ${_formaterDate(etape.dlc)}\nDLV : ${_formaterDate(etape.dlv)}',
-                  style: const TextStyle(fontSize: 12, height: 1.25),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              height: 54,
-              child: FilledButton(
-                onPressed: _scanEnCours || _estTerminee(etape.statut)
-                    ? null
-                    : _scannerEtape,
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF76A9D6),
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(14),
-                    ),
-                  ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      switch (etape.statut) {
-                        'PRELEVEE' => 'Prélevé',
-                        'IMPOSSIBLE' => 'Aucun produit',
-                        'ANNULEE' => 'Annulée',
-                        _ => 'Scanner',
-                      },
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
+              ),
+              const SizedBox(height: 14),
+              Center(
+                child: SizedBox(
+                  height: 32,
+                  child: FilledButton(
+                    onPressed: _ouvrirProgression,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Habibo.bleu,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(width: 9),
-                    if (!_estTerminee(etape.statut))
-                      const Text('+', style: TextStyle(fontSize: 22)),
-                  ],
-                ),
-              ),
-            ),
-            // Seulement tant que la ligne attend l'operateur.
-            if (!_estTerminee(etape.statut)) ...[
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: TextButton(
-                  onPressed: _scanEnCours ? null : _declarerAucunProduit,
-                  style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFF6B6B6B),
-                  ),
-                  child: const Text(
-                    'Aucun produit ici',
-                    style: TextStyle(fontSize: 14),
+                    child: const Text('Voir la progression globale'),
                   ),
                 ),
               ),
             ],
-          ],
+          ),
         ),
+      ),
+    );
+  }
+
+  /// Panneau bleu pâle du bas : l'article, la carte de quantité et les actions.
+  Widget _construireFiche(LignePicking etape, double bas) {
+    final terminee = _estTerminee(etape.statut);
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 28, left: 12, right: 12),
+      padding: EdgeInsets.fromLTRB(20, 28, 20, bas + 24),
+      decoration: const BoxDecoration(
+        color: Habibo.bleuDoux,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(44)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text.rich(
+            textAlign: TextAlign.center,
+            TextSpan(
+              style: const TextStyle(color: Habibo.texte, fontSize: 18),
+              children: [
+                TextSpan(text: '${etape.nomArticle} - '),
+                TextSpan(
+                  text: '${etape.quantitePiecesAPrelever}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Emplacement ${etape.nomEmplacement} · Ordre ${etape.ordrePassage}',
+            style: const TextStyle(color: Habibo.texteSecondaire, fontSize: 12),
+          ),
+          const SizedBox(height: 18),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+            decoration: BoxDecoration(
+              color: Habibo.bleu,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Quantité à prélever',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      'DLC ${_formaterDate(etape.dlc)}',
+                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '${etape.quantiteConditionnementsAPrelever}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 40,
+                              fontWeight: FontWeight.w500,
+                              height: 1.1,
+                            ),
+                          ),
+                          const TextSpan(
+                            text: '  packs',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text(
+                        'DLV ${_formaterDate(etape.dlv)}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: ElevatedButton(
+              onPressed: _scanEnCours || terminee ? null : _scannerEtape,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: Habibo.bleu,
+                disabledBackgroundColor: Colors.white,
+                disabledForegroundColor: Habibo.texteSecondaire,
+                elevation: 3,
+                shadowColor: Colors.black.withValues(alpha: 0.2),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (!terminee) ...[
+                    const Icon(LucideIcons.scanLine, size: 20),
+                    const SizedBox(width: 10),
+                  ],
+                  Text(
+                    switch (etape.statut) {
+                      'PRELEVEE' => 'Prélevé',
+                      'IMPOSSIBLE' => 'Aucun produit',
+                      'ANNULEE' => 'Annulée',
+                      _ => 'Scanner',
+                    },
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // Seulement tant que la ligne attend l'operateur.
+          if (!terminee) ...[
+            const SizedBox(height: 6),
+            TextButton(
+              onPressed: _scanEnCours ? null : _declarerAucunProduit,
+              style: TextButton.styleFrom(
+                foregroundColor: Habibo.texteSecondaire,
+              ),
+              child: const Text(
+                'Aucun produit ici',
+                style: TextStyle(fontSize: 14),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -690,35 +827,45 @@ class _EcranParcoursPickingMaquetteState
   }
 }
 
+/// Une rangée de cinq emplacements au plus, reliés par un trait. Les places
+/// libres d'une dernière rangée incomplète restent vides pour garder l'alignement.
 class _LigneParcours extends StatelessWidget {
   const _LigneParcours({
     required this.etapes,
     required this.indexDepart,
     required this.indexSelectionne,
     required this.onSelection,
+    required this.estTerminee,
   });
+
+  static const _places = 5;
 
   final List<LignePicking> etapes;
   final int indexDepart;
   final int indexSelectionne;
   final ValueChanged<int> onSelection;
+  final bool Function(String statut) estTerminee;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        for (var index = 0; index < etapes.length; index++) ...[
-          SizedBox(
-            width: 51,
-            height: 51,
-            child: _NoeudParcours(
-              code: etapes[index].nomEmplacement,
-              selectionne: indexDepart + index == indexSelectionne,
-              onTap: () => onSelection(indexDepart + index),
+        for (var place = 0; place < _places; place++) ...[
+          if (place < etapes.length)
+            _NoeudParcours(
+              code: etapes[place].nomEmplacement,
+              selectionne: indexDepart + place == indexSelectionne,
+              termine: estTerminee(etapes[place].statut),
+              onTap: () => onSelection(indexDepart + place),
+            )
+          else
+            const SizedBox(width: _NoeudParcours.taille),
+          if (place < _places - 1)
+            Expanded(
+              child: place + 1 < etapes.length
+                  ? Container(height: 1.5, color: Habibo.texte)
+                  : const SizedBox.shrink(),
             ),
-          ),
-          if (index < etapes.length - 1)
-            const Expanded(child: _ConnexionParcours()),
         ],
       ],
     );
@@ -729,31 +876,48 @@ class _NoeudParcours extends StatelessWidget {
   const _NoeudParcours({
     required this.code,
     required this.selectionne,
+    required this.termine,
     required this.onTap,
   });
 
+  static const taille = 54.0;
+  static const hauteur = 40.0;
+
   final String code;
   final bool selectionne;
+  final bool termine;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return AspectRatio(
-      aspectRatio: 1,
+    return SizedBox(
+      width: taille,
+      height: hauteur,
       child: Material(
         color: selectionne
-            ? Colors.white
-            : Colors.white.withValues(alpha: 0.24),
+            ? Habibo.bleu
+            : termine
+            ? const Color(0xFFDADDE3)
+            : const Color(0xFFB9BCC5),
+        borderRadius: BorderRadius.circular(8),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: Center(
-            child: Text(
-              code,
-              style: TextStyle(
-                color: selectionne
-                    ? const Color(0xFF1970DF)
-                    : const Color(0xFF307FC7).withValues(alpha: 0.46),
-                fontSize: 12,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  code,
+                  style: TextStyle(
+                    color: selectionne
+                        ? Colors.white
+                        : Habibo.texte.withValues(alpha: termine ? 0.45 : 0.85),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
               ),
             ),
           ),
@@ -763,29 +927,69 @@ class _NoeudParcours extends StatelessWidget {
   }
 }
 
-class _ConnexionParcours extends StatelessWidget {
-  const _ConnexionParcours();
+/// Grande étoile à quatre branches et petite étoile en bas à droite, pleines.
+class _EtoilesPleines extends StatelessWidget {
+  const _EtoilesPleines();
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 18,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Container(height: 2, color: Colors.white54),
-          Container(
-            width: 15,
-            height: 15,
-            decoration: const BoxDecoration(
-              color: Color(0xFFE5E5E5),
-              shape: BoxShape.circle,
-            ),
-          ),
-        ],
-      ),
+    return const SizedBox(
+      width: 36,
+      height: 36,
+      child: CustomPaint(painter: _PeintreEtoiles()),
     );
   }
+}
+
+class _PeintreEtoiles extends CustomPainter {
+  const _PeintreEtoiles();
+
+  /// Étoile à quatre branches aux côtés creusés, centrée en [centre].
+  Path _etoile(Offset centre, double rayon) {
+    final creux = rayon * 0.22;
+    final chemin = Path()..moveTo(centre.dx, centre.dy - rayon);
+    chemin.quadraticBezierTo(
+      centre.dx + creux,
+      centre.dy - creux,
+      centre.dx + rayon,
+      centre.dy,
+    );
+    chemin.quadraticBezierTo(
+      centre.dx + creux,
+      centre.dy + creux,
+      centre.dx,
+      centre.dy + rayon,
+    );
+    chemin.quadraticBezierTo(
+      centre.dx - creux,
+      centre.dy + creux,
+      centre.dx - rayon,
+      centre.dy,
+    );
+    chemin.quadraticBezierTo(
+      centre.dx - creux,
+      centre.dy - creux,
+      centre.dx,
+      centre.dy - rayon,
+    );
+    return chemin..close();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pinceau = Paint()..color = Habibo.bleu;
+    canvas.drawPath(
+      _etoile(Offset(size.width * 0.4, size.height * 0.5), size.width * 0.4),
+      pinceau,
+    );
+    canvas.drawPath(
+      _etoile(Offset(size.width * 0.82, size.height * 0.82), size.width * 0.17),
+      pinceau,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter ancien) => false;
 }
 
 class _ProgressionCommande extends StatelessWidget {

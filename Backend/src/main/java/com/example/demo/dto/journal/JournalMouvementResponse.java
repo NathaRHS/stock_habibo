@@ -14,6 +14,8 @@ public record JournalMouvementResponse(
         Short sens,
         Long statutJournalMouvementId,
         String statut,
-        List<DetailJournalResponse> details
+        List<DetailJournalResponse> details,
+        // Sortie : bon de livraison joint a la validation (null sinon)
+        String urlBonLivraison
 ) {
 }

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_application/screens/ecran_login.dart';
+import 'package:flutter_application/screens/ecran_accueil.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
@@ -26,7 +26,7 @@ class MyApp extends StatelessWidget {
         splashFactory: NoSplash.splashFactory,
         highlightColor: const Color(0x0F18212A),
       ),
-      home: const EcranLogin(baseUrl: apiBaseUrl),
+      home: const EcranAccueil(baseUrl: apiBaseUrl),
     );
   }
 }

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.springframework.http.HttpStatus;
@@ -33,6 +34,7 @@ public class OptimisationService {
     private final EmplacementService emplacementService;
     private final LignePickingRepository lignePickingRepository;
     private final ParametreSuggestionService parametreSuggestionService;
+    private final FiabiliteEmplacementService fiabiliteEmplacementService;
 
     // Poids du score final, deja ramenes a une somme de 1.
     private record Poids(double proximite, double capacite, double fiabilite, double regroupement) {
@@ -43,7 +45,9 @@ public class OptimisationService {
             EmplacementService emplacementService,
             ArticleConditionnementRepository articleConditionnementRepository,
             LignePickingRepository lignePickingRepository,
-            ParametreSuggestionService parametreSuggestionService) {
+            ParametreSuggestionService parametreSuggestionService,
+            FiabiliteEmplacementService fiabiliteEmplacementService) {
+        this.fiabiliteEmplacementService = fiabiliteEmplacementService;
         this.detailJournalRepository = detailJournalRepository;
         this.articleConditionnementRepository = articleConditionnementRepository;
         this.emplacementService = emplacementService;
@@ -97,10 +101,11 @@ public class OptimisationService {
         }
 
         String statutJournal = journal.getStatut().getNom();
-        if (!"VALIDE".equalsIgnoreCase(statutJournal)) {
+        // MODIFIE : un ecart a ete signale, mais la marchandise reste a ranger.
+        if (!"VALIDE".equalsIgnoreCase(statutJournal) && !"MODIFIE".equalsIgnoreCase(statutJournal)) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Le journal doit etre valide avant de proposer une affectation");
+                    "Le journal doit etre valide (ou modifie) avant de proposer une affectation");
         }
 
         Article article = detailJournal.getArticle();
@@ -205,6 +210,18 @@ public class OptimisationService {
         double scoreEmplacementVide = parametreSuggestionService
                 .valeurDecimale(CleParametreSuggestion.SCORE_EMPLACEMENT_VIDE);
 
+        // Fiabilite de tous les candidats en une requete (comptages d'inventaire recents).
+        // Si l'exclusion est activee, les emplacements trop souvent en ecart sont retires.
+        Map<Long, FiabiliteEmplacementService.Fiabilite> fiabilites = fiabiliteEmplacementService.evaluer(
+                candidats.stream().map(EmplacementCandidatProjection::getEmplacementId).toList(),
+                fiabiliteEmplacementService.lireReglages());
+        candidats = candidats.stream()
+                .filter(candidat -> !fiabiliteDe(fiabilites, candidat).exclu())
+                .toList();
+        if (candidats.isEmpty()) {
+            return emplacementsEvalues;
+        }
+
         long positionMin = calculerPosition(candidats.get(0));
         long positionMax = calculerPosition(candidats.get(0));
 
@@ -238,8 +255,8 @@ public class OptimisationService {
                     articleAPlacerId,
                     scoreEmplacementVide);
 
-            // Les anomalies ne sont pas encore disponibles dans la projection.
-            double scoreFiabilite = calculerScoreFiabilite(0);
+            FiabiliteEmplacementService.Fiabilite fiabilite = fiabiliteDe(fiabilites, candidat);
+            double scoreFiabilite = fiabilite.score();
 
             double scoreFinal = calculerScoreFinal(
                     scoreProximite,
@@ -263,6 +280,12 @@ public class OptimisationService {
             } else {
                 evalue.getRaisons().add(
                         "L'article est deja present dans cet emplacement");
+            }
+
+            if (fiabilite.anomalies() > 0) {
+                evalue.getRaisons().add(
+                        fiabilite.anomalies() + " ecart(s) d'inventaire sur "
+                                + fiabilite.comptages() + " comptage(s) recent(s)");
             }
 
             emplacementsEvalues.add(evalue);
@@ -337,10 +360,11 @@ public class OptimisationService {
         return 100.0 * capaciteLibre / quantiteAAffecter;
     }
 
-    private double calculerScoreFiabilite(long nombreAnomalies) {
-
-        double score = 100 - (nombreAnomalies * 10);
-        return Math.max(score, 0);
+    // Un emplacement sans comptage recent garde la note maximale.
+    private FiabiliteEmplacementService.Fiabilite fiabiliteDe(
+            Map<Long, FiabiliteEmplacementService.Fiabilite> fiabilites,
+            EmplacementCandidatProjection candidat) {
+        return fiabilites.getOrDefault(candidat.getEmplacementId(), FiabiliteEmplacementService.SANS_COMPTAGE);
     }
 
     private double calculerScoreRegroupement(

@@ -56,6 +56,15 @@ export function changerStatutInventaire(springUrl, journalId, action) {
   );
 }
 
+// Réajuste le stock d'après les écarts choisis, puis clôture l'inventaire.
+// lignes : [{ emplacementId, articleId, dlc, dlv }] ; liste vide = aucun lot.
+export function reajusterStockInventaire(springUrl, journalId, lignes) {
+  return requeteInventaire(`${springUrl}/inventaire/${journalId}/ajuster`, {
+    method: "POST",
+    body: JSON.stringify({ lignes }),
+  });
+}
+
 export function scannerArticleInventaire(springUrl, journalId, scan) {
   return requeteInventaire(
     `${springUrl}/journaux-mouvements/${journalId}/inventaire/scans`,

@@ -8,9 +8,17 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 /// profil : on peut donc le poser en haut à droite de n'importe quel écran.
 /// Rien ne s'affiche tant que personne n'est connecté.
 class BoutonProfil extends StatelessWidget {
-  const BoutonProfil({super.key, this.taille = 44, this.surFondSombre = false});
+  const BoutonProfil({
+    super.key,
+    this.taille = 44,
+    this.surFondSombre = false,
+    this.plein = false,
+  });
 
   final double taille;
+
+  /// Rond bleu plein, initiales blanches et petit point vert « en ligne ».
+  final bool plein;
 
   /// À utiliser sur une barre foncée : le rond devient clair et transparent.
   final bool surFondSombre;
@@ -32,44 +40,85 @@ class BoutonProfil extends StatelessWidget {
     if (!SessionUtilisateur.connecte) return const SizedBox.shrink();
 
     final initiales = SessionUtilisateur.initiales;
-    final couleurTexte = surFondSombre ? Colors.white : Habibo.texte;
+    final clair = surFondSombre || plein;
+    final couleurTexte = clair ? Colors.white : Habibo.texte;
+    final photo = SessionUtilisateur.photo;
+
+    final Widget repli = initiales == null
+        ? Icon(
+            LucideIcons.user,
+            size: taille * 0.45,
+            color: clair ? Colors.white : Habibo.texteSecondaire,
+          )
+        : Text(
+            initiales,
+            style: TextStyle(
+              color: couleurTexte,
+              fontSize: taille * 0.32,
+              fontWeight: FontWeight.w700,
+            ),
+          );
+
+    final rond = Container(
+      width: taille,
+      height: taille,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: plein
+            ? Habibo.bleu
+            : surFondSombre
+            ? Colors.white.withValues(alpha: 0.12)
+            : Habibo.surface,
+        shape: BoxShape.circle,
+        border: plein
+            ? null
+            : Border.all(
+                color: surFondSombre
+                    ? Colors.white.withValues(alpha: 0.6)
+                    : Habibo.bleu,
+                width: 1.5,
+              ),
+      ),
+      child: (photo == null || photo.isEmpty)
+          ? repli
+          : ClipOval(
+              child: Image.network(
+                '${SessionUtilisateur.baseUrl}/$photo',
+                width: taille,
+                height: taille,
+                fit: BoxFit.cover,
+                // Photo introuvable ou serveur injoignable : les initiales.
+                errorBuilder: (contexte, erreur, pile) => repli,
+              ),
+            ),
+    );
 
     return GestureDetector(
       onTap: () => _ouvrir(context),
       child: Semantics(
         button: true,
         label: 'Mon profil',
-        child: Container(
-          width: taille,
-          height: taille,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: surFondSombre
-                ? Colors.white.withValues(alpha: 0.12)
-                : Habibo.surface,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: surFondSombre
-                  ? Colors.white.withValues(alpha: 0.6)
-                  : Habibo.bleu,
-              width: 1.5,
-            ),
-          ),
-          child: initiales == null
-              ? Icon(
-                  LucideIcons.user,
-                  size: taille * 0.45,
-                  color: surFondSombre ? Colors.white : Habibo.texteSecondaire,
-                )
-              : Text(
-                  initiales,
-                  style: TextStyle(
-                    color: couleurTexte,
-                    fontSize: taille * 0.32,
-                    fontWeight: FontWeight.w700,
+        child: plein
+            ? Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  rond,
+                  Positioned(
+                    right: -1,
+                    bottom: -1,
+                    child: Container(
+                      width: taille * 0.3,
+                      height: taille * 0.3,
+                      decoration: BoxDecoration(
+                        color: Habibo.vert,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2),
+                      ),
+                    ),
                   ),
-                ),
-        ),
+                ],
+              )
+            : rond,
       ),
     );
   }

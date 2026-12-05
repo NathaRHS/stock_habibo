@@ -27,7 +27,7 @@ const CRITERES = [
   {
     cle: "poids_fiabilite",
     libelle: "Fiabilité",
-    aide: "Neutre pour l'instant : les anomalies d'inventaire ne sont pas encore prises en compte, tous les emplacements ont la même note.",
+    aide: "Pénalise les emplacements qui ont eu des écarts aux inventaires des 90 derniers jours.",
   },
 ];
 

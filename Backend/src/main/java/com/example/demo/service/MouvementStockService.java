@@ -154,6 +154,7 @@ public class MouvementStockService {
     private final TypeMouvementStockRepository typeMouvementStockRepository;
 
     private static final String STATUT_VALIDE_JOURNAL = "VALIDE";
+    private static final String STATUT_MODIFIE_JOURNAL = "MODIFIE";
     private static final String STATUT_AFFECTE = "AFFECTEE";
     private static final String TYPE_MOUVEMENT_ENTREE = "ENTREE";
 
@@ -281,11 +282,14 @@ public class MouvementStockService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Journal introuvable"));
-        // vérifier si le statut du journal est déjà valide
-        if (!journalMouvement.getStatut().getNom().equals(STATUT_VALIDE_JOURNAL)) {
+        // Affectable si VALIDE, ou MODIFIE (ecart signale au controle : on range
+        // quand meme ce qui est reellement arrive).
+        String statutJournal = journalMouvement.getStatut().getNom();
+        if (!statutJournal.equals(STATUT_VALIDE_JOURNAL) && !statutJournal.equals(STATUT_MODIFIE_JOURNAL)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Le statut du journal n'est pas encore VALIDE");
+                    "Le journal doit être VALIDE ou MODIFIE pour être affecté (statut actuel : "
+                            + statutJournal + ")");
         }
         verrouillerEmplacements(listeDesAffectations);
 

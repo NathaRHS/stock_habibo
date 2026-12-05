@@ -170,11 +170,26 @@ class ScanService {
     return donnees;
   }
 
+  /// Lots présents dans un emplacement (article + DLC + DLV).
+  /// Un lot sans date (donnée ancienne) est ignoré.
+  Future<List<LotEmplacement>> chargerLotsEmplacement(int emplacementId) async {
+    final donnees = await _chargerListe(
+      '/stocks/emplacements/$emplacementId/lots',
+    );
+    return donnees
+        .whereType<Map<String, dynamic>>()
+        .where((element) => element['dlc'] != null && element['dlv'] != null)
+        .map(LotEmplacement.fromJson)
+        .toList();
+  }
+
   Future<ComptageInventaire> enregistrerScanInventaire({
     required int journalId,
     required int emplacementId,
     required String codeBarres,
     required int quantiteConditionnement,
+    required String dlc, // AAAA-MM-JJ
+    required String dlv,
     int? quantitePieces, // renseigné seulement si la boîte est incomplète
   }) async {
     final response = await http.post(
@@ -189,6 +204,8 @@ class ScanService {
         'emplacementId': emplacementId,
         'quantiteConditionnement': quantiteConditionnement,
         'quantite': ?quantitePieces,
+        'dlc': dlc,
+        'dlv': dlv,
       }),
     );
 

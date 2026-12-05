@@ -709,3 +709,122 @@
     justify-content: center;
   }
 }
+
+/* Bon de commande : à consulter avant de valider la sortie. */
+.confirmation-bon-commande {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  color: var(--color-text-secondary);
+}
+
+.confirmation-bon-commande > svg.is-ok {
+  color: var(--color-success);
+}
+
+.confirmation-bon-commande > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.confirmation-bon-commande strong {
+  font-size: 14px;
+  color: var(--color-text);
+}
+
+.confirmation-bon-commande small {
+  font-size: 12px;
+}
+
+.confirmation-bon-commande button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--color-primary);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--color-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.confirmation-bon-commande button:hover:not(:disabled) {
+  background: var(--color-primary-soft);
+}
+
+.confirmation-bon-commande button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* Aperçu en fenêtre par-dessus la page. */
+.confirmation-apercu-fond {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(24, 33, 42, 0.45);
+}
+
+.confirmation-apercu {
+  display: flex;
+  flex-direction: column;
+  width: min(900px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
+}
+
+.confirmation-apercu > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.confirmation-apercu > header strong {
+  font-size: 15px;
+  color: var(--color-text);
+}
+
+.confirmation-apercu > header button {
+  display: inline-flex;
+  padding: 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.confirmation-apercu > header button:hover {
+  background: var(--color-secondary-soft);
+}
+
+.confirmation-bon-commande small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.confirmation-sans-bon {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}

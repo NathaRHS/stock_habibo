@@ -25,6 +25,10 @@ public class JournalMouvement {
     @Column(name = "nom_client")
     private String nomClient;
 
+    // Sortie : bon de livraison signe, joint a la validation.
+    @Column(name = "url_bon_livraison")
+    private String urlBonLivraison;
+
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "statut_id", nullable = false)
@@ -93,6 +97,14 @@ public class JournalMouvement {
 
     public void setUrlPieceJointe(String urlPieceJointe) {
         this.urlPieceJointe = urlPieceJointe;
+    }
+
+    public String getUrlBonLivraison() {
+        return urlBonLivraison;
+    }
+
+    public void setUrlBonLivraison(String urlBonLivraison) {
+        this.urlBonLivraison = urlBonLivraison;
     }
 
     public String getNomClient() {

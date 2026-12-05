@@ -3,6 +3,10 @@ import 'package:flutter_application/models/ligne_picking.dart';
 import 'package:flutter_application/models/scan_ligne_response.dart';
 import 'package:flutter_application/screens/ecran_scanner_code_barres.dart';
 import 'package:flutter_application/services/picking_service.dart';
+import 'package:flutter_application/theme/habibo.dart';
+import 'package:flutter_application/widgets/barre_navigation.dart';
+import 'package:flutter_application/widgets/formulaire_scan.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class EcranScanSortieMaquette extends StatefulWidget {
   const EcranScanSortieMaquette({
@@ -21,13 +25,20 @@ class EcranScanSortieMaquette extends StatefulWidget {
       _EcranScanSortieMaquetteState();
 }
 
+/// Prélèvement d'une ligne de picking, dans le même formulaire que le
+/// comptage : code scanné, lot imposé par la ligne, quantité.
 class _EcranScanSortieMaquetteState extends State<EcranScanSortieMaquette> {
-  static const _bleu = Color(0xFF5A91D0);
   late final PickingService _service;
-  String? _codeBarres;
-  String _quantite = '';
+  final _codeController = TextEditingController();
+  late final TextEditingController _quantiteController;
+  final _quantiteFocusNode = FocusNode();
+
+  String? _erreurCode;
+  String? _erreurQuantite;
   String? _erreur;
   bool _enregistrement = false;
+
+  int get _maximum => widget.ligne.quantiteConditionnementsAPrelever;
 
   @override
   void initState() {
@@ -36,6 +47,16 @@ class _EcranScanSortieMaquetteState extends State<EcranScanSortieMaquette> {
       baseUrl: widget.baseUrl,
       accessToken: widget.accessToken,
     );
+    // Par défaut, on propose de prélever tout ce qui est prévu.
+    _quantiteController = TextEditingController(text: '$_maximum');
+  }
+
+  @override
+  void dispose() {
+    _codeController.dispose();
+    _quantiteController.dispose();
+    _quantiteFocusNode.dispose();
+    super.dispose();
   }
 
   Future<void> _ouvrirScanner() async {
@@ -44,51 +65,34 @@ class _EcranScanSortieMaquetteState extends State<EcranScanSortieMaquette> {
     );
     if (!mounted || code == null) return;
     setState(() {
-      _codeBarres = code;
+      _codeController.text = code;
+      _erreurCode = null;
       _erreur = null;
     });
-  }
-
-  void _saisir(String touche) {
-    setState(() {
-      _erreur = null;
-      if (touche == 'x') {
-        if (_quantite.isNotEmpty) {
-          _quantite = _quantite.substring(0, _quantite.length - 1);
-        }
-      } else if (_quantite.length < 4) {
-        _quantite = '$_quantite$touche';
-      }
-    });
+    _quantiteFocusNode.requestFocus();
   }
 
   Future<void> _confirmer() async {
-    final quantite = int.tryParse(_quantite);
-    if (_codeBarres == null) {
-      setState(() => _erreur = 'Scannez d’abord le conditionnement.');
-      return;
-    }
-    if (quantite == null || quantite <= 0) {
-      setState(() => _erreur = 'Saisissez une quantité valide.');
-      return;
-    }
-    if (quantite > widget.ligne.quantiteConditionnementsAPrelever) {
-      setState(
-        () => _erreur =
-            'Maximum prévu : ${widget.ligne.quantiteConditionnementsAPrelever} packs.',
-      );
-      return;
-    }
+    final code = _codeController.text.trim();
+    final quantite = int.tryParse(_quantiteController.text.trim());
 
     setState(() {
-      _enregistrement = true;
       _erreur = null;
+      _erreurCode = code.isEmpty ? 'Scannez d’abord le conditionnement.' : null;
+      _erreurQuantite = quantite == null || quantite <= 0
+          ? 'Saisissez une quantité valide.'
+          : quantite > _maximum
+          ? 'Maximum prévu : $_maximum pack${_maximum > 1 ? 's' : ''}.'
+          : null;
     });
+    if (_erreurCode != null || _erreurQuantite != null) return;
+
+    setState(() => _enregistrement = true);
     try {
       final resultat = await _service.scannerLigne(
         lignePickingId: widget.ligne.id,
-        codeBarres: _codeBarres!,
-        quantiteConditionnement: quantite,
+        codeBarres: code,
+        quantiteConditionnement: quantite!,
         dlc: widget.ligne.dlc,
         dlv: widget.ligne.dlv,
       );
@@ -103,227 +107,72 @@ class _EcranScanSortieMaquetteState extends State<EcranScanSortieMaquette> {
     }
   }
 
-  String _date(DateTime date) {
-    final jour = date.day.toString().padLeft(2, '0');
-    final mois = date.month.toString().padLeft(2, '0');
-    return '$jour/$mois/${date.year}';
-  }
-
-  String get _rack {
-    final nom = widget.ligne.nomEmplacement.trim();
-    return 'Rack ${nom.isEmpty ? '?' : nom.substring(0, 1).toUpperCase()}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final ligne = widget.ligne;
-    return Scaffold(
-      backgroundColor: const Color(0xFF1D1D1D),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 393),
-          child: ColoredBox(
-            color: _bleu,
-            child: SafeArea(
-              bottom: false,
-              child: Column(
-                children: [
-                  _entete(),
-                  Container(
-                    height: 206,
-                    width: double.infinity,
-                    color: const Color(0xFFE5F0FD),
-                    padding: const EdgeInsets.fromLTRB(20, 63, 20, 15),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Prélèvement à effectuer',
-                          style: TextStyle(
-                            fontSize: 21,
-                            color: Color(0xFF4A4A4A),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                ligne.nomArticle,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 14),
-                              ),
-                            ),
-                            const Icon(Icons.calendar_month_outlined, size: 20),
-                            const SizedBox(width: 6),
-                            Text(
-                              'DLC : ${_date(ligne.dlc)}\nDLV : ${_date(ligne.dlv)}',
-                              style: const TextStyle(fontSize: 11, height: 1.3),
-                            ),
-                          ],
-                        ),
-                        const Divider(height: 10),
-                        Row(
-                          children: [
-                            const Icon(Icons.location_on_outlined, size: 17),
-                            const SizedBox(width: 4),
-                            Text(
-                              '$_rack - ${ligne.nomEmplacement}',
-                              style: const TextStyle(fontSize: 11),
-                            ),
-                            Text(
-                              "quantite : ${ligne.quantitePiecesAPrelever}"
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(24, 38, 24, 24),
-                      child: Column(
-                        children: [
-                          _zoneScan(),
-                          const SizedBox(height: 25),
-                          _affichageQuantite(),
-                          const SizedBox(height: 9),
-                          _paveNumerique(),
-                          if (_erreur != null) ...[
-                            const SizedBox(height: 12),
-                            Text(
-                              _erreur!,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Color(0xFF8B1515),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+    final packs = ligne.quantiteConditionnementsAPrelever;
+
+    return PageFormulaireScan(
+      barreNavigation: BarreNavigation(
+        actif: OngletNavigation.commandes,
+        onSelection: (_) {},
+      ),
+      entete: EnteteFormulaireScan(
+        titre: 'PRÉLÈVEMENT',
+        sousTitre: 'Étape ${ligne.ordrePassage} du parcours',
+        bloc: BlocEmplacementScan(
+          nomEmplacement: ligne.nomEmplacement,
+          article: ligne.nomArticle,
+          lignes: [
+            'À prélever : $packs pack${packs > 1 ? 's' : ''}',
+            '${ligne.quantitePiecesAPrelever} pièces',
+          ],
         ),
       ),
-    );
-  }
-
-  Widget _entete() {
-    return Container(
-      height: 74,
-      color: Colors.white,
-      padding: const EdgeInsets.only(right: 24),
-      child: const Row(
-        mainAxisAlignment: MainAxisAlignment.end,
+      panneau: (bas) => PanneauFormulaireScan(
+        bas: bas,
         children: [
-          Text('Sessions', style: TextStyle(fontSize: 8)),
-          SizedBox(width: 17),
-          Text('Se déconnecter', style: TextStyle(fontSize: 8)),
+          const EtiquetteScan('Scannez ou saisissez le code'),
+          ChampCodeScan(
+            controller: _codeController,
+            enabled: !_enregistrement,
+            erreur: _erreurCode != null,
+            onScanner: _ouvrirScanner,
+            onChanged: (_) {
+              if (_erreurCode != null) setState(() => _erreurCode = null);
+            },
+            onSubmitted: (_) => _quantiteFocusNode.requestFocus(),
+          ),
+          TexteErreurScan(_erreurCode),
+          const SizedBox(height: 22),
+          // Le lot est imposé par la ligne de picking : on le lit seulement.
+          const EtiquetteScan('Lot à prélever'),
+          ChampsLotScan(dlv: ligne.dlv, dlc: ligne.dlc),
+          const SizedBox(height: 22),
+          const EtiquetteScan('Quantité (packs)'),
+          ChampQuantiteScan(
+            controller: _quantiteController,
+            focusNode: _quantiteFocusNode,
+            enabled: !_enregistrement,
+            erreur: _erreurQuantite != null,
+            maximum: _maximum,
+            onChanged: () => setState(() => _erreurQuantite = null),
+            onSubmitted: _confirmer,
+          ),
+          TexteErreurScan(_erreurQuantite),
+          if (_erreur != null) ...[
+            const SizedBox(height: 16),
+            MessageScan(
+              _erreur!,
+              icone: LucideIcons.circleAlert,
+              couleur: Habibo.rouge,
+              fond: Habibo.rougeDoux,
+            ),
+          ],
+          const SizedBox(height: 28),
+          BoutonValiderScan(enCours: _enregistrement, onPressed: _confirmer),
         ],
       ),
-    );
-  }
-
-  Widget _zoneScan() {
-    return Material(
-      color: Colors.white,
-      elevation: 2,
-      child: InkWell(
-        onTap: _enregistrement ? null : _ouvrirScanner,
-        child: SizedBox(
-          height: 145,
-          width: double.infinity,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                _codeBarres == null
-                    ? Icons.qr_code_scanner
-                    : Icons.check_circle_outline,
-                size: 42,
-                color: const Color(0xFF8CA6FF),
-              ),
-              const SizedBox(height: 9),
-              Text(
-                _codeBarres == null ? 'Cliquez pour scanner' : 'Code scanné',
-                style: const TextStyle(color: Color(0xFF8CA6FF), fontSize: 11),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _affichageQuantite() {
-    return Container(
-      height: 34,
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 13),
-      alignment: Alignment.centerLeft,
-      color: Colors.white,
-      child: Text(
-        _quantite.isEmpty ? 'Quantité à prélever' : '$_quantite packs',
-        style: TextStyle(
-          fontSize: 11,
-          color: _quantite.isEmpty ? Colors.grey.shade600 : Colors.black,
-        ),
-      ),
-    );
-  }
-
-  Widget _paveNumerique() {
-    const touches = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'x'];
-    return GridView.count(
-      crossAxisCount: 4,
-      mainAxisSpacing: 9,
-      crossAxisSpacing: 11,
-      childAspectRatio: 2.55,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      children: [
-        for (final touche in touches)
-          Material(
-            color: touche == 'x' ? Colors.black : Colors.white,
-            child: InkWell(
-              onTap: _enregistrement ? null : () => _saisir(touche),
-              child: Center(
-                child: Text(
-                  touche,
-                  style: TextStyle(
-                    color: touche == 'x' ? Colors.white : Colors.black,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        Material(
-          color: const Color(0xFF5369CE),
-          child: InkWell(
-            onTap: _enregistrement ? null : _confirmer,
-            child: Center(
-              child: _enregistrement
-                  ? const SizedBox(
-                      width: 19,
-                      height: 19,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.check, color: Colors.white, size: 21),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

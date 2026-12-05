@@ -2,14 +2,18 @@ package com.example.demo.repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.example.demo.entity.Article;
 import com.example.demo.entity.MouvementStock;
 import com.example.demo.projection.ActiviteEmplacementProjection;
+
+import jakarta.persistence.LockModeType;
 import com.example.demo.projection.PointMensuelProjection;
 import com.example.demo.projection.SynthesePeriodeProjection;
 
@@ -167,4 +171,22 @@ public interface MouvementStockRepository extends JpaRepository<MouvementStock, 
     List<Article> findArticlesPresentsByEmplacementId(
             @Param("emplacementId") Long emplacementId);
 
+    // Rangement : les mouvements d'entree d'un journal qui vont sur un emplacement
+    // (la reserve n'a pas d'emplacement, il n'y a rien a poser), dans l'ordre de
+    // passage de l'entrepot : rack, etage, position dans l'etage.
+    @Query("""
+            select m from MouvementStock m
+            join m.emplacement e
+            join e.rack r
+            where m.detailJournal.journalMouvement.id = :journalId
+              and m.enReserve = false
+              and upper(m.typeMouvement.nomTypeMouvement) = 'ENTREE'
+            order by r.ordre, r.nomRack, e.numeroEtage, e.ordreDansEtage, e.nomEmplacement, m.id
+            """)
+    List<MouvementStock> trouverLignesRangement(@Param("journalId") Long journalId);
+
+    // Verrou : deux operateurs ne peuvent pas confirmer le meme rangement en meme temps.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from MouvementStock m where m.id = :id")
+    Optional<MouvementStock> findByIdForUpdate(@Param("id") Long id);
 }

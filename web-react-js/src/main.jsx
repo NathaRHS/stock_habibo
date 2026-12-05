@@ -44,6 +44,7 @@ import GenererBon from "./pages/GenererBon";
 import CreationRack from "./pages/CreationRack";
 import Referentiels from "./pages/Referentiels";
 import ParametrageSuggestion from "./pages/ParametrageSuggestion";
+import Documents from "./pages/Documents";
 import ReinitialisationMotDePasse from "./pages/ReinitialisationMotDePasse";
 
 createRoot(document.getElementById("root")).render(
@@ -110,6 +111,7 @@ createRoot(document.getElementById("root")).render(
         <Route path="/rack" element={<RackView/>} />
         <Route path="/referentiels" element={<Referentiels />} />
         <Route path="/parametrage-suggestion" element={<ParametrageSuggestion />} />
+        <Route path="/documents" element={<Documents />} />
         <Route path="/users/reinitialisation/:id" element={<ReinitialisationMotDePasse />} />
 
         <Route path="/user/:id" element={<UserPage/>} />

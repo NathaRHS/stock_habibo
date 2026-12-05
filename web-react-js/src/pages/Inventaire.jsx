@@ -1,14 +1,34 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Search } from "lucide-react";
+import { ArrowLeft, Scale, Search } from "lucide-react";
 import Sidebar from "../components/Sidebar";
 import LienUser from "../components/LienUser";
+import Modal from "../components/Modal";
+import { getAuthenticatedUser } from "../services/authService";
 import { useNavigate } from "react-router-dom";
 import {
   changerStatutInventaire,
   chargerDonneesControleInventaire,
+  reajusterStockInventaire,
 } from "../services/inventaireService";
 import "./css/Inventaire.css";
+
+// Clé d'un lot dans un emplacement : la même que côté serveur.
+const cleLot = (ligne) =>
+  `${ligne.emplacementId}|${ligne.articleId}|${ligne.dlc}|${ligne.dlv}`;
+
+const LIBELLES_RESULTAT = {
+  AJUSTE: "Ajusté",
+  PARTIEL: "En partie",
+  IGNORE: "Non ajusté",
+};
+
+// "2027-03-12" devient "12/03/2027".
+function formaterJour(iso) {
+  if (!iso) return "—";
+  const [annee, mois, jour] = iso.split("-");
+  return `${jour}/${mois}/${annee}`;
+}
 
 function Inventaire() {
   const { id } = useParams();
@@ -22,6 +42,14 @@ function Inventaire() {
   const [filtre, setFiltre] = useState("TOUS");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  // Réajustement du stock : fenêtre, lots cochés, envoi et bilan.
+  const [ajustementOuvert, setAjustementOuvert] = useState(false);
+  const [lotsCoches, setLotsCoches] = useState(new Set());
+  const [ajustementEnCours, setAjustementEnCours] = useState(false);
+  const [bilanAjustement, setBilanAjustement] = useState(null);
+  // L'administrateur crée l'inventaire ; la vérification, la validation et le
+  // réajustement reviennent à l'auditeur.
+  const estAuditeur = getAuthenticatedUser()?.role === "AUDITEUR";
 
   const ecartsRef = useRef(null);
   const defilementInitialEffectue = useRef(false);
@@ -61,6 +89,11 @@ function Inventaire() {
           user: ligne.user ?? "",
           userId: ligne.userId ?? "",
           imageUser: ligne.imageUser ?? null,
+          // Lot compté (vide pour les comptages anciens, faits par article).
+          dlc: ligne.dlc ?? null,
+          dlv: ligne.dlv ?? null,
+          // Lot attendu dans un emplacement compté, mais jamais scanné.
+          nonCompte: Boolean(ligne.nonCompte),
         }));
         setInventaire({ ...dataInventaire, details: lignes });
         setRacks(dataRacks);
@@ -98,9 +131,15 @@ function Inventaire() {
     return rechercheOk && filtreOk;
   });
 
+  // Un emplacement peut contenir plusieurs lots : on montre d'abord celui en écart.
   function trouverLigne(emplacementId) {
-    return lignes.find((ligne) => ligne.emplacementId === emplacementId);
+    const duSlot = lignes.filter((ligne) => ligne.emplacementId === emplacementId);
+    return duSlot.find((ligne) => ligne.ecart !== 0) || duSlot[0];
   }
+
+  const nombreEmplacementsComptes = new Set(
+    lignes.map((ligne) => ligne.emplacementId),
+  ).size;
 
   function classeEmplacement(ligne) {
     if (!ligne) return "slot-pending";
@@ -131,6 +170,10 @@ function Inventaire() {
     );
   }
 
+  function texteLot(ligne) {
+    return `DLC ${formaterJour(ligne.dlc)} · DLV ${formaterJour(ligne.dlv)}`;
+  }
+
   function resultatLigne(ligne) {
     if (!ligne || ligne.ecart === null) return "Non compté";
     if (ligne.ecart < 0) return "Manque détecté";
@@ -145,6 +188,50 @@ function Inventaire() {
       setInventaire({ ...inventaire, statut: journal.statut });
     } catch (erreur) {
       setError(erreur.message);
+    }
+  }
+
+  // Seuls les lots connus (avec DLC et DLV) peuvent être réajustés.
+  const lotsAjustables = lignes.filter(
+    (ligne) => ligne.ecart !== 0 && ligne.dlc && ligne.dlv,
+  );
+
+  function ouvrirAjustement() {
+    setLotsCoches(new Set(lotsAjustables.map(cleLot)));
+    setBilanAjustement(null);
+    setError("");
+    setAjustementOuvert(true);
+  }
+
+  function basculerLot(cle) {
+    setLotsCoches((actuels) => {
+      const suivants = new Set(actuels);
+      if (suivants.has(cle)) suivants.delete(cle);
+      else suivants.add(cle);
+      return suivants;
+    });
+  }
+
+  async function confirmerAjustement() {
+    setAjustementEnCours(true);
+    setError("");
+    try {
+      const choisis = lotsAjustables
+        .filter((ligne) => lotsCoches.has(cleLot(ligne)))
+        .map(({ emplacementId, articleId, dlc, dlv }) => ({
+          emplacementId,
+          articleId,
+          dlc,
+          dlv,
+        }));
+      const bilan = await reajusterStockInventaire(springUrl, id, choisis);
+      setBilanAjustement(bilan);
+      setInventaire({ ...inventaire, statut: "CLOTURE" });
+    } catch (erreur) {
+      setError(erreur.message);
+      setAjustementOuvert(false);
+    } finally {
+      setAjustementEnCours(false);
     }
   }
 
@@ -196,10 +283,21 @@ function Inventaire() {
                 <ArrowLeft size={16} />
                 Retour
               </Link>
-              {inventaire.statut !== "VALIDE" && (
-                <button onClick={() => changerStatut("valider")}>
-                  Valider l’inventaire
+              {estAuditeur &&
+                inventaire.statut !== "VALIDE" &&
+                inventaire.statut !== "CLOTURE" && (
+                  <button onClick={() => changerStatut("valider")}>
+                    Valider l’inventaire
+                  </button>
+                )}
+              {estAuditeur && inventaire.statut === "VALIDE" && (
+                <button onClick={ouvrirAjustement}>
+                  <Scale size={16} />
+                  Réajuster le stock
                 </button>
+              )}
+              {inventaire.statut === "CLOTURE" && (
+                <span className="inventory-cloture">Stock réajusté</span>
               )}
             </div>
           </header>
@@ -221,7 +319,7 @@ function Inventaire() {
             <div>
               <span>Emplacements comptés</span>
               <strong>
-                {lignes.length} / {emplacements.length}
+                {nombreEmplacementsComptes} / {emplacements.length}
               </strong>
             </div>
             <div>
@@ -333,6 +431,9 @@ function Inventaire() {
                   <div className="selected-article">
                     <span>Article compté</span>
                     <strong>{ligneSelectionnee.nomArticle}</strong>
+                    {ligneSelectionnee.dlc && (
+                      <small>{texteLot(ligneSelectionnee)}</small>
+                    )}
                   </div>
                   <div className="inventory-comparison">
                     <div>
@@ -408,16 +509,23 @@ function Inventaire() {
               </thead>
               <tbody>
                 {lignesAffichees.map((ligne) => (
-                  <tr key={`${ligne.emplacementId}-${ligne.articleId}`}>
+                  <tr
+                    key={`${ligne.emplacementId}-${ligne.articleId}-${ligne.dlc}-${ligne.dlv}`}
+                  >
                     <td>
                       <strong>{ligne.nomEmplacement}</strong>
                     </td>
-                    <td>{ligne.nomArticle}</td>
+                    <td>
+                      {ligne.nomArticle}
+                      {ligne.dlc && (
+                        <small className="inventory-lot">{texteLot(ligne)}</small>
+                      )}
+                    </td>
                     <td>
                       {ligne.nomRack} · Étage {ligne.numeroEtage}
                     </td>
                     <td>{ligne.quantiteTheorique}</td>
-                    <td>{ligne.quantiteComptee}</td>
+                    <td>{ligne.nonCompte ? "Non compté" : ligne.quantiteComptee}</td>
                     <td className={ligne.ecart < 0 ? "negative" : "positive"}>
                       {ligne.ecart > 0 ? "+" : ""}
                       {ligne.ecart}
@@ -467,6 +575,118 @@ function Inventaire() {
           </section>
         </main>
       </section>
+
+      <Modal
+        ouverte={ajustementOuvert}
+        titre={bilanAjustement ? "Stock réajusté" : "Réajuster le stock"}
+        fermetureAutorisee={!ajustementEnCours}
+        onClose={() => setAjustementOuvert(false)}
+        actions={
+          bilanAjustement ? (
+            <button
+              type="button"
+              className="ajustement-principal"
+              onClick={() => setAjustementOuvert(false)}
+            >
+              Fermer
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="ajustement-secondaire"
+                disabled={ajustementEnCours}
+                onClick={() => setAjustementOuvert(false)}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                className="ajustement-principal"
+                disabled={ajustementEnCours}
+                onClick={confirmerAjustement}
+              >
+                {ajustementEnCours
+                  ? "Réajustement…"
+                  : `Réajuster ${lotsCoches.size} lot(s)`}
+              </button>
+            </>
+          )
+        }
+      >
+        {bilanAjustement ? (
+          <div className="ajustement">
+            <p className="ajustement-consigne">
+              {bilanAjustement.mouvementsCrees} mouvement(s) créé(s).
+              L’inventaire est clôturé.
+            </p>
+            <ul className="ajustement-liste">
+              {bilanAjustement.lots.map((lot) => (
+                <li key={cleLot(lot)}>
+                  <div>
+                    <strong>
+                      {lot.nomEmplacement} · {lot.nomArticle}
+                    </strong>
+                    <small>
+                      {lot.dlc ? texteLot(lot) : "Sans lot"}
+                      {lot.raison ? ` — ${lot.raison}` : ""}
+                    </small>
+                  </div>
+                  <span className={`ajustement-resultat ajustement-${lot.resultat}`}>
+                    {LIBELLES_RESULTAT[lot.resultat] ?? lot.resultat}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <div className="ajustement">
+            <p className="ajustement-consigne">
+              Chaque lot coché reçoit un mouvement d’ajustement de la taille de
+              son écart. L’inventaire sera ensuite clôturé : on ne pourra plus
+              le réajuster.
+            </p>
+            {lotsAjustables.length === 0 ? (
+              <p className="ajustement-consigne">
+                Aucun écart sur un lot connu : l’inventaire sera seulement
+                clôturé.
+              </p>
+            ) : (
+              <ul className="ajustement-liste">
+                {lotsAjustables.map((ligne) => {
+                  const cle = cleLot(ligne);
+                  return (
+                    <li key={cle}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={lotsCoches.has(cle)}
+                          onChange={() => basculerLot(cle)}
+                        />
+                        <div>
+                          <strong>
+                            {ligne.nomEmplacement} · {ligne.nomArticle}
+                          </strong>
+                          <small>
+                            {texteLot(ligne)}
+                            {ligne.nonCompte ? " — non compté" : ""}
+                          </small>
+                        </div>
+                      </label>
+                      <span
+                        className={ligne.ecart < 0 ? "negative" : "positive"}
+                      >
+                        {ligne.ecart > 0 ? "+" : ""}
+                        {ligne.ecart}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

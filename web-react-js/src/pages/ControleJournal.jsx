@@ -6,12 +6,14 @@ import {
   Building2,
   CheckCircle2,
   Clock,
+  FileDown,
   FileText,
   Package,
   QrCode,
   Search,
   SquarePen,
   Truck,
+  TriangleAlert,
   ArrowLeftRight,
 } from "lucide-react";
 import Button from "../components/Button";
@@ -35,6 +37,18 @@ const extraireNomFichier = (chemin) =>
     .filter(Boolean)
     .at(-1);
 
+// Message renvoyé par Spring ({ message }) ou texte brut.
+async function lireMessageErreur(response, defaut) {
+  const texte = await response.text();
+  try {
+    const donnees = JSON.parse(texte);
+    if (donnees?.message) return donnees.message;
+  } catch {
+    // Pas du JSON : on garde le texte.
+  }
+  return texte || `${defaut} (${response.status}).`;
+}
+
 function ControleJournal() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -49,6 +63,10 @@ function ControleJournal() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // « Modifier » sur une entrée : on coche les lots en écart.
+  // ecarts = { [detailId]: { coche, attendue } }
+  const [modeEcart, setModeEcart] = useState(false);
+  const [ecarts, setEcarts] = useState({});
 
   useEffect(() => {
     const controller = new AbortController();
@@ -102,8 +120,110 @@ function ControleJournal() {
   }, [id, springUrl, token]);
 
   const statutActuel = normaliser(journal?.statut);
-  const peutDecider = statutActuel === "EN ATTENTE";
-  const peutAffecter = statutActuel === "VALIDE";
+  const estEntree = normaliser(journal?.typeMouvementJournal) === "ENTREE";
+  // Un inventaire se valide côté auditeur (page Inventaire), pas ici.
+  const estInventaire =
+    normaliser(journal?.typeMouvementJournal) === "INVENTAIRE";
+  const peutDecider = statutActuel === "EN ATTENTE" && !estInventaire;
+  // Une entrée avec écart (MODIFIE) reste affectable.
+  const peutAffecter =
+    statutActuel === "VALIDE" || (estEntree && statutActuel === "MODIFIE");
+
+  function ouvrirModeEcart() {
+    // Reprend les écarts déjà signalés, s'il y en a.
+    const initial = {};
+    (journal?.details ?? []).forEach((d) => {
+      if (d.quantiteConditionnementAttendue != null)
+        initial[d.id] = {
+          coche: true,
+          attendue: String(d.quantiteConditionnementAttendue),
+        };
+    });
+    setEcarts(initial);
+    setError("");
+    setModeEcart(true);
+  }
+
+  function annulerModeEcart() {
+    setEcarts({});
+    setModeEcart(false);
+  }
+
+  function basculerLot(detailId) {
+    setEcarts((actuels) => ({
+      ...actuels,
+      [detailId]: {
+        coche: !actuels[detailId]?.coche,
+        attendue: actuels[detailId]?.attendue ?? "",
+      },
+    }));
+  }
+
+  function changerAttendue(detailId, valeur) {
+    setEcarts((actuels) => ({
+      ...actuels,
+      [detailId]: { ...actuels[detailId], attendue: valeur },
+    }));
+  }
+
+  async function enregistrerEcarts(lotsCoches) {
+    if (!window.confirm(`Signaler ${lotsCoches.length} lot(s) en écart ?`))
+      return;
+    try {
+      setSaving(true);
+      setError("");
+      const response = await fetch(
+        `${springUrl}/journaux-mouvements/${id}/demander-modification`,
+        {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            ecarts: lotsCoches.map(({ detail, attendue }) => ({
+              detailJournalId: detail.id,
+              quantiteConditionnementAttendue: Number(attendue),
+            })),
+          }),
+        },
+      );
+      if (!response.ok)
+        throw new Error(
+          await lireMessageErreur(response, "Écart non enregistré"),
+        );
+      setJournal(await response.json());
+      annulerModeEcart();
+    } catch (erreur) {
+      setError(erreur.message || "Écart non enregistré.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function telechargerBonEcart() {
+    try {
+      setError("");
+      const response = await fetch(
+        `${springUrl}/journaux-mouvements/${id}/bon-ecart.pdf`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      if (!response.ok)
+        throw new Error(
+          await lireMessageErreur(response, "Bon d'écart indisponible"),
+        );
+      const url = URL.createObjectURL(await response.blob());
+      // « document » est un état de ce composant : on passe par window.
+      const lien = window.document.createElement("a");
+      lien.href = url;
+      lien.download = `bon-ecart-${journal.reference}.pdf`;
+      lien.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (erreur) {
+      setError(erreur.message || "Bon d'écart indisponible.");
+    }
+  }
 
   async function executerDecision(endpoint, action) {
     if (!window.confirm(`Confirmer : ${action} ?`)) return;
@@ -148,6 +268,34 @@ function ControleJournal() {
     (acc, d) => acc + (Number(d.quantite) || 0),
     0,
   );
+
+  // Écarts déjà enregistrés (en conditionnements).
+  const lotsEnEcart = details.filter(
+    (d) => d.quantiteConditionnementAttendue != null,
+  );
+  const ecartTotal = lotsEnEcart.reduce(
+    (acc, d) =>
+      acc +
+      Math.abs(
+        (Number(d.quantiteConditionnement) || 0) -
+          d.quantiteConditionnementAttendue,
+      ),
+    0,
+  );
+
+  // Saisie en cours : lots cochés, tous avec une quantité attendue différente du reçu.
+  const lotsCoches = details
+    .filter((d) => ecarts[d.id]?.coche)
+    .map((d) => ({ detail: d, attendue: ecarts[d.id].attendue }));
+  const saisieValide =
+    lotsCoches.length > 0 &&
+    lotsCoches.every(
+      ({ detail, attendue }) =>
+        attendue !== "" &&
+        Number.isInteger(Number(attendue)) &&
+        Number(attendue) >= 0 &&
+        Number(attendue) !== Number(detail.quantiteConditionnement),
+    );
 
   return (
     <div className="controle-shell">
@@ -199,36 +347,90 @@ function ControleJournal() {
               </div>
             </div>
 
-            {/* Boutons d'en-tête alignés sur le design system */}
+            {/* Actions : en haut, bien visibles */}
             <div className="topbar-right">
-              {peutDecider && (
+              {peutDecider && !modeEcart && (
                 <>
                   <Button
-                    className="btn btn-primary"
+                    variant="secondary"
+                    className="btn btn-outline"
                     disabled={saving}
                     onClick={() =>
-                      executerDecision(
-                        "demander-modification",
-                        "Demander une modification",
-                      )
+                      estEntree
+                        ? ouvrirModeEcart()
+                        : executerDecision(
+                            "demander-modification",
+                            "Demander une modification",
+                          )
                     }
                     type="button"
+                    icon={<SquarePen size={16} />}
                   >
-                    <SquarePen size={16} />
-                    Modifier
+                    {estEntree ? "Marquer un écart" : "Modifier"}
                   </Button>
                   <Button
                     className="btn btn-accent"
                     disabled={saving}
                     onClick={() =>
-                      executerDecision("valider", "Valider la session")
+                      executerDecision("valider", "Valider la réception")
                     }
                     type="button"
+                    icon={<CheckCircle2 size={16} />}
                   >
-                    <CheckCircle2 size={16} />
-                    {saving ? "Enregistrement…" : "Valider la session"}
+                    {saving ? "Enregistrement…" : "Valider la réception"}
                   </Button>
                 </>
+              )}
+              {modeEcart && (
+                <>
+                  <Button
+                    variant="secondary"
+                    className="btn btn-outline"
+                    disabled={saving}
+                    onClick={annulerModeEcart}
+                    type="button"
+                  >
+                    Annuler
+                  </Button>
+                  <Button
+                    className="btn btn-accent"
+                    disabled={saving || !saisieValide}
+                    onClick={() => enregistrerEcarts(lotsCoches)}
+                    type="button"
+                  >
+                    {saving
+                      ? "Enregistrement…"
+                      : `Enregistrer l'écart${lotsCoches.length ? ` (${lotsCoches.length})` : ""}`}
+                  </Button>
+                </>
+              )}
+              {estEntree && lotsEnEcart.length > 0 && !modeEcart && (
+                <Button
+                  variant="secondary"
+                  className="btn btn-outline"
+                  onClick={telechargerBonEcart}
+                  type="button"
+                  icon={<FileDown size={16} />}
+                >
+                  Bon d'écart
+                </Button>
+              )}
+              {peutAffecter && !modeEcart && (
+                <Button
+                  className="btn btn-accent"
+                  onClick={() =>
+                    journal.typeMouvementJournal === "INVENTAIRE"
+                      ? navigate(`/inventaire/${id}`)
+                      : navigate(
+                          `/journaux-mouvements/${id}/affectation-stock`,
+                        )
+                  }
+                  type="button"
+                >
+                  {journal.typeMouvementJournal === "INVENTAIRE"
+                    ? "consulter les détails de l'inventaire"
+                    : "Affecter les emplacements"}
+                </Button>
               )}
             </div>
           </header>
@@ -388,22 +590,82 @@ function ControleJournal() {
                     </span>
                   </div>
 
+                  {modeEcart && (
+                    <p className="ecart-consigne">
+                      Cochez les lots en écart et saisissez la quantité prévue
+                      sur le bon fournisseur (en conditionnements).
+                    </p>
+                  )}
+
                   {!details.length ? (
                     <Empty>Aucun produit enregistré pour cette session.</Empty>
                   ) : (
                     <div className="scanned-list">
-                      {details.map((d) => (
-                        <div className="scanned-item" key={d.id}>
-                          <div className="item-info">
-                            <h4>{d.nomArticle}</h4>
-                            <span>
-                              <BadgeCheck size={16} />
-                              Code scanné validé
-                            </span>
+                      {details.map((d) => {
+                        const saisie = ecarts[d.id];
+                        const ecartEnregistre =
+                          d.quantiteConditionnementAttendue != null;
+                        return (
+                          <div
+                            className={`scanned-item${saisie?.coche ? " scanned-item-ecart" : ""}`}
+                            key={d.id}
+                          >
+                            <div className="item-info">
+                              {modeEcart ? (
+                                <label className="item-check">
+                                  <input
+                                    type="checkbox"
+                                    checked={!!saisie?.coche}
+                                    onChange={() => basculerLot(d.id)}
+                                  />
+                                  <h4>{d.nomArticle}</h4>
+                                </label>
+                              ) : (
+                                <h4>{d.nomArticle}</h4>
+                              )}
+                              {ecartEnregistre && !modeEcart ? (
+                                <span className="item-ecart">
+                                  <TriangleAlert size={14} />
+                                  Écart : attendu{" "}
+                                  {d.quantiteConditionnementAttendue} · reçu{" "}
+                                  {d.quantiteConditionnement}
+                                </span>
+                              ) : (
+                                <span>
+                                  <BadgeCheck size={16} />
+                                  Code scanné validé
+                                </span>
+                              )}
+                            </div>
+                            {modeEcart && saisie?.coche ? (
+                              <label className="item-attendu">
+                                <span>Attendu</span>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  value={saisie.attendue}
+                                  placeholder={String(
+                                    d.quantiteConditionnement ?? "",
+                                  )}
+                                  onChange={(event) =>
+                                    changerAttendue(d.id, event.target.value)
+                                  }
+                                />
+                                <small>reçu {d.quantiteConditionnement}</small>
+                              </label>
+                            ) : (
+                              <div className="item-qty">
+                                {" "}
+                                {d.quantiteConditionnement}
+                                <span style={{ fontSize: "10px" }}>
+                                  conditionnements
+                                </span>{" "}
+                              </div>
+                            )}
                           </div>
-                          <div className="item-qty"> {d.quantiteConditionnement}<span style={{fontSize:"10px"}}>conditionnements</span> </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -428,47 +690,15 @@ function ControleJournal() {
                   </div>
                   <div className="summary-row">
                     <span>Écart constaté</span>
-                    <strong>0 unité</strong>
+                    <strong>
+                      {lotsEnEcart.length
+                        ? `${ecartTotal} conditionnement${ecartTotal > 1 ? "s" : ""} · ${lotsEnEcart.length} lot${lotsEnEcart.length > 1 ? "s" : ""}`
+                        : "Aucun"}
+                    </strong>
                   </div>
                 </div>
               </div>
 
-              {/* Footer d'action principal de la modale / panneau */}
-              <div className="pane-footer">
-                {peutDecider && (
-                  <Button
-                    className="btn btn-accent"
-                    disabled={saving}
-                    onClick={() =>
-                      executerDecision("valider", "Valider la réception")
-                    }
-                    type="button"
-                    style={{ width: "100%" }}
-                  >
-                    <CheckCircle2 size={16} />
-                    {saving ? "Enregistrement…" : "Valider la réception"}
-                  </Button>
-                )}
-                {peutAffecter && (
-                  <Button
-                    className="btn btn-accent"
-                    onClick={() =>
-                      journal.typeMouvementJournal === "INVENTAIRE"
-                        ? navigate(`/inventaire/${id}`)
-                        : navigate(
-                            `/journaux-mouvements/${id}/affectation-stock`,
-                          )
-                    }
-                    type="button"
-                    style={{ width: "100%" }}
-                  >
-                    
-                    {journal.typeMouvementJournal === "INVENTAIRE"
-                      ? "consulter les détails de l'inventaire"
-                      : "Affecter les emplacements"}
-                  </Button>
-                )}
-              </div>
             </aside>
           </div>
         </main>

@@ -61,6 +61,10 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  assets:
+    - assets/images/logo_habibo.png
+    - assets/images/rack_habibo.png
+
   fonts:
     - family: Inter
       fonts:

@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, ClipboardCheck, FileText, Plus, Search } from "lucide-react";
+import { ArrowRight, ClipboardCheck, FileText, Search } from "lucide-react";
 import Sidebar from "../components/Sidebar";
+import { getAuthenticatedUser } from "../services/authService";
 import { chargerJournauxInventaire } from "../services/inventaireService";
 import "./css/ListeInventaire.css";
 
 function ListeInventaire() {
   const springUrl = import.meta.env.VITE_SPRING_URL;
+  const utilisateur = getAuthenticatedUser();
   const [journaux, setJournaux] = useState([]);
   const [recherche, setRecherche] = useState("");
   const [statutSelectionne, setStatutSelectionne] = useState("TOUS");
@@ -101,10 +103,12 @@ function ListeInventaire() {
           </label>
 
           <div className="inventaire-user">
-            <span className="inventaire-avatar">AR</span>
+            <span className="inventaire-avatar">
+              {(utilisateur?.username ?? "AU").slice(0, 2).toUpperCase()}
+            </span>
             <div>
-              <strong>Administrateur</strong>
-              <small>Responsable entrepôt</small>
+              <strong>{utilisateur?.username ?? "Auditeur"}</strong>
+              <small>Auditeur</small>
             </div>
           </div>
         </header>
@@ -119,13 +123,8 @@ function ListeInventaire() {
               </p>
             </div>
 
-            <Link
-              className="inventaire-create-button"
-              to="/journaux-mouvements/create"
-            >
-              <Plus size={17} />
-              Nouvel inventaire
-            </Link>
+            {/* Pas de création ici : l'administrateur crée les inventaires
+                depuis Journaux ; cette page est celle de l'auditeur. */}
           </header>
 
           <section className="inventaire-summary">

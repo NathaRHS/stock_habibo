@@ -1,5 +1,6 @@
 package com.example.demo.service;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
@@ -13,6 +14,7 @@ import com.example.demo.dto.stock.TotalMouvementResponse;
 import com.example.demo.entity.Article;
 import com.example.demo.projection.StockParEmplacementProjection;
 import com.example.demo.projection.TotalMouvementProjection;
+import com.example.demo.dto.stock.LotEmplacementResponse;
 import com.example.demo.repository.ArticleRepository;
 import com.example.demo.repository.StockRepository;
 
@@ -29,6 +31,13 @@ public class StockService {
     public List<StockParEmplacementResponse> getAllStocksParEmplacement() {
         return stockRepository.findAllStocksParEmplacement().stream()
                 .map(this::versResponse)
+                .toList();
+    }
+
+    public List<LotEmplacementResponse> getLotsEmplacement(Long emplacementId) {
+        return stockRepository.trouverLotsEmplacement(emplacementId, LocalDateTime.now()).stream()
+                .map(lot -> new LotEmplacementResponse(
+                        lot.getArticleId(), lot.getNomArticle(), lot.getDlc(), lot.getDlv(), lot.getQuantite()))
                 .toList();
     }
 

@@ -579,8 +579,10 @@ class _EcranParcoursPickingSimpleState
           // Quantite.
           Row(
             children: [
-              const Text('Quantité à prélever :',
-                  style: TextStyle(fontSize: 13)),
+              const Text(
+                'Quantité à prélever :',
+                style: TextStyle(fontSize: 13),
+              ),
               const SizedBox(width: 13),
               Text(
                 '${etape.quantiteConditionnementsAPrelever} packs',
@@ -636,7 +638,10 @@ class _EcranParcoursPickingSimpleState
               ),
               child: Text(
                 _texteBouton(etape.statut),
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),

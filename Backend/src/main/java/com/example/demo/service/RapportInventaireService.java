@@ -20,6 +20,7 @@ import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 public class RapportInventaireService {
 
     private static final DateTimeFormatter FORMAT_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+    private static final DateTimeFormatter FORMAT_JOUR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final InventaireService inventaireService;
     private final UserJournalMouvementService userJournalMouvementService;
@@ -118,13 +119,18 @@ public class RapportInventaireService {
 
         for (LigneControleInventaireResponse ligne : lignes) {
             long ecart = ligne.ecart() == null ? 0 : ligne.ecart();
-            String resultat = ecart == 0 ? "Conforme" : ecart < 0 ? "Manque" : "Surplus";
+            String resultat = ligne.nonCompte() ? "Non compte"
+                    : ecart == 0 ? "Conforme" : ecart < 0 ? "Manque" : "Surplus";
             String classe = ecart == 0 ? "badge-success" : ecart < 0 ? "badge-danger" : "badge-warning";
 
             html.append("<tr><td><strong>").append(texteHtml(ligne.nomEmplacement()))
                     .append("</strong><br /><span class='muted'>").append(texteHtml(ligne.nomRack()))
                     .append(" - Niveau ").append(ligne.numeroEtage()).append("</span></td><td>")
-                    .append(texteHtml(ligne.nomArticle())).append("</td><td class='right'>")
+                    .append(texteHtml(ligne.nomArticle()))
+                    .append(ligne.dlc() == null ? ""
+                            : "<br /><span class='muted'>DLC " + FORMAT_JOUR.format(ligne.dlc())
+                                    + " - DLV " + (ligne.dlv() == null ? "-" : FORMAT_JOUR.format(ligne.dlv())) + "</span>")
+                    .append("</td><td class='right'>")
                     .append(ligne.quantiteTheorique()).append("</td><td class='right'>")
                     .append(ligne.quanantiteComptee()).append("</td><td class='right'>")
                     .append(ecart > 0 ? "+" : "").append(ecart)
@@ -143,7 +149,10 @@ public class RapportInventaireService {
             }
         }
 
-        html.append("</div><div class='notice'>Ce rapport constate les ecarts entre le stock theorique et le comptage physique. Il ne modifie pas automatiquement le stock. Toute regularisation doit suivre la procedure interne de l'entreprise.</div></body></html>");
+        String notice = "CLOTURE".equalsIgnoreCase(inventaire.statut())
+                ? "Le stock a ete reajuste d'apres ces ecarts : chaque lot corrige a recu un mouvement AJUSTEMENT_POSITIF ou AJUSTEMENT_NEGATIF rattache a son lot d'entree."
+                : "Ce rapport constate les ecarts entre le stock theorique et le comptage physique. Le stock n'est corrige qu'au reajustement, apres validation de l'inventaire.";
+        html.append("</div><div class='notice'>").append(notice).append("</div></body></html>");
         return html.toString();
     }
 

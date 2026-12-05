@@ -3,6 +3,7 @@ import {
   Activity,
   Boxes,
   ClipboardCheck,
+  FolderOpen,
   HelpCircle,
   HouseIcon,
   LayoutDashboard,
@@ -29,7 +30,9 @@ const navigationItems = [
   { label: "Racks", icon: HouseIcon, to: "/rack" },
   { label: "Articles", icon: Package, to: "/article" },
   { label: "Journaux", icon: Receipt, to: "/journaux-mouvements" },
-  { label: "Inventaires", icon: ClipboardCheck, to: "/inventaires" },
+  // Inventaires : l'auditeur seul (l'administrateur les crée depuis Journaux).
+  { label: "Inventaires", icon: ClipboardCheck, to: "/inventaires", auditeur: true },
+  { label: "Documents", icon: FolderOpen, to: "/documents" },
   { label: "Conditionnements", icon: PackageOpen, to: "/article-conditionnements" },
   { label: "Capacités palettes", icon: Boxes, to: "/palettes-conditionnements/create" },
   { label: "Référentiels", icon: ListChecks, to: "/referentiels", adminSeulement: true },
@@ -47,10 +50,16 @@ const optimisationItems = [
 function Sidebar() {
   const navigate = useNavigate();
   const springUrl = import.meta.env.VITE_SPRING_URL;
-  const estAdministrateur = getAuthenticatedUser()?.role === "ADMIN";
-  const liens = navigationItems.filter(
-    (item) => !item.adminSeulement || estAdministrateur,
-  );
+  const role = getAuthenticatedUser()?.role;
+  const estAdministrateur = role === "ADMIN";
+  const estAuditeur = role === "AUDITEUR";
+  // L'auditeur ne voit que les inventaires ; l'administrateur voit tout le reste.
+  const liens = estAuditeur
+    ? navigationItems.filter((item) => item.auditeur)
+    : navigationItems.filter(
+        (item) => !item.auditeur && (!item.adminSeulement || estAdministrateur),
+      );
+  const accueil = estAuditeur ? "/inventaires" : "/accueil";
 
   const quitter = async () => {
     await seDeconnecter(springUrl);
@@ -59,7 +68,7 @@ function Sidebar() {
 
   return (
     <aside className="sidebar">
-      <Link style={{display:"flex",justifyContent:"ceter",alignItems:"center"}}className="logo" to="/accueil" aria-label="Retour au tableau de bord">
+      <Link style={{display:"flex",justifyContent:"ceter",alignItems:"center"}}className="logo" to={accueil} aria-label="Retour au tableau de bord">
         <span   className="logo-mark" aria-hidden="true">
           <img src={logoHabibo} alt="" />
         </span>
@@ -81,6 +90,7 @@ function Sidebar() {
           ))}
         </div>
 
+        {!estAuditeur && (
         <div className="content">
           <p className="content-title">Optimisation</p>
           {optimisationItems.map((item) => (
@@ -91,6 +101,7 @@ function Sidebar() {
             </button>
           ))}
         </div>
+        )}
       </nav>
 
       <div className="sidebar-footer">

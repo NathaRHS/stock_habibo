@@ -6,11 +6,12 @@ import 'package:flutter_application/models/commande.dart';
 import 'package:flutter_application/models/meilleur_emplacement.dart';
 import 'package:flutter_application/screens/ecran_insertion_sortie.dart';
 import 'package:flutter_application/screens/ecran_parcours_picking_maquette.dart';
+import 'package:flutter_application/services/picking_service.dart';
 import 'package:flutter_application/theme/habibo.dart';
+import 'package:flutter_application/widgets/barre_navigation.dart';
 import 'package:flutter_application/widgets/bouton_profil.dart';
 import 'package:flutter_application/widgets/bouton_retour.dart';
-import 'package:flutter_application/widgets/filtres_pastilles.dart';
-import 'package:flutter_application/widgets/fond_degrade.dart';
+import 'package:flutter_application/widgets/pastille_filtre.dart';
 import 'package:http/http.dart' as http;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -42,6 +43,18 @@ class EcranListeCommandeState extends State<EcranListeCommande> {
 
   /// Commande dont on cherche les emplacements (le bouton affiche un chargement).
   int? _commandeEnChargement;
+
+  final _rechercheController = TextEditingController();
+  String _recherche = '';
+
+  /// Parcours de picking : à générer, en cours de génération, ou prêt.
+  _EtatParcours _parcours = _EtatParcours.aGenerer;
+
+  @override
+  void dispose() {
+    _rechercheController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -141,12 +154,52 @@ class EcranListeCommandeState extends State<EcranListeCommande> {
   bool _estGrosse(Commande commande) =>
       commande.quantiteDemande > _seuilGrosseCommande;
 
-  List<Commande> get _commandesAffichees =>
-      _grossesSeulement ? _commandes.where(_estGrosse).toList() : _commandes;
+  List<Commande> get _commandesAffichees {
+    final texte = _recherche.trim().toLowerCase();
+    // Parcours prêt : toutes ses commandes, sans filtre.
+    if (_parcours == _EtatParcours.pret) return _commandes;
+    return _commandes.where((commande) {
+      if (_grossesSeulement && !_estGrosse(commande)) return false;
+      return texte.isEmpty || commande.nomArticle.toLowerCase().contains(texte);
+    }).toList();
+  }
 
   // ------------------------------------------------------------------
   // Actions
   // ------------------------------------------------------------------
+
+  /// Prépare le meilleur parcours (ou reprend celui déjà généré), puis
+  /// propose « Commencer ».
+  Future<void> _genererParcours() async {
+    setState(() => _parcours = _EtatParcours.generation);
+    final service = PickingService(
+      baseUrl: widget.baseUrl,
+      accessToken: widget.accessToken,
+    );
+
+    try {
+      final actif = await service.chargerParcoursActif(
+        journalId: widget.journalId,
+      );
+      if (actif == null) {
+        await service.genererMeilleurParcours(
+          journalId: widget.journalId,
+          userId: widget.userId,
+          rackDepartId: 1,
+        );
+      }
+      if (!mounted) return;
+      setState(() => _parcours = _EtatParcours.pret);
+    } catch (erreur) {
+      if (!mounted) return;
+      setState(() => _parcours = _EtatParcours.aGenerer);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(erreur.toString().replaceFirst('Exception: ', '')),
+        ),
+      );
+    }
+  }
 
   void _ouvrirParcours() {
     Navigator.of(context).push(
@@ -210,73 +263,315 @@ class EcranListeCommandeState extends State<EcranListeCommande> {
   }
 
   // ------------------------------------------------------------------
-  // Affichage
+  // Affichage : même hiérarchie que la liste des journaux
   // ------------------------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
+    final commandes = _commandesAffichees;
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: Habibo.fond,
-        body: FondDegrade(
-          child: SafeArea(
-            child: RefreshIndicator(
-              color: Habibo.bleu,
-              onRefresh: _chargerCommandes,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(
-                  Habibo.marge,
-                  12,
-                  Habibo.marge,
-                  32,
-                ),
-                children: [
-                  const Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [BoutonRetour(), BoutonProfil()],
+        backgroundColor: Colors.white,
+        // La liste passe sous la barre flottante.
+        extendBody: true,
+        bottomNavigationBar: BarreNavigation(
+          actif: OngletNavigation.commandes,
+          onSelection: (_) {},
+        ),
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _entete(),
+              const SizedBox(height: 28),
+              Expanded(
+                child: Builder(
+                  builder: (contexteCorps) => _panneau(
+                    commandes,
+                    MediaQuery.paddingOf(contexteCorps).bottom,
                   ),
-                  const SizedBox(height: 20),
-                  _titre(),
-                  const SizedBox(height: 20),
-                  ..._contenu(),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _titre() {
+  Widget _entete() {
     final nombre = _commandes.length;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Habibo.marge, 16, Habibo.marge, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              BoutonRetour(),
+              SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'HABIBO GROUP',
+                  style: TextStyle(
+                    color: Habibo.texte,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              BoutonProfil(taille: 38, plein: true),
+            ],
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'COMMANDES',
+            style: TextStyle(
+              color: Habibo.texte,
+              fontSize: 22,
+              fontWeight: FontWeight.w400,
+              letterSpacing: -0.3,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            _chargement
+                ? 'Chargement…'
+                : '$nombre commande${nombre > 1 ? 's' : ''} à préparer.',
+            style: const TextStyle(color: Habibo.texte, fontSize: 12),
+          ),
+          if (_commandes.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            _boutonsParcours(),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// « Générer » → « Génération… » → « Commencer » (et « Annuler »).
+  Widget _boutonsParcours() {
+    final generation = _parcours == _EtatParcours.generation;
+    final pret = _parcours == _EtatParcours.pret;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Commandes',
-          style: TextStyle(
-            color: Habibo.texte,
-            fontSize: 34,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -1,
+        DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: [
+              BoxShadow(
+                color: Habibo.bleu.withValues(alpha: 0.22),
+                blurRadius: 18,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: SizedBox(
+            width: 168,
+            height: 32,
+            child: FilledButton.icon(
+              onPressed: generation
+                  ? null
+                  : pret
+                  ? _ouvrirParcours
+                  : _genererParcours,
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: Habibo.bleu,
+                disabledBackgroundColor: Colors.white,
+                disabledForegroundColor: Habibo.bleu,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              icon: const Icon(LucideIcons.sparkles, size: 16),
+              label: Text(
+                generation
+                    ? 'Génération…'
+                    : pret
+                    ? 'Commencer'
+                    : 'Générer le parcours',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
           ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          _chargement
-              ? 'Chargement…'
-              : '$nombre commande${nombre > 1 ? 's' : ''} à préparer',
-          style: const TextStyle(color: Habibo.texteSecondaire, fontSize: 15),
+        if (pret) ...[
+          const SizedBox(height: 12),
+          SizedBox(
+            width: 168,
+            height: 32,
+            child: FilledButton(
+              onPressed: () =>
+                  setState(() => _parcours = _EtatParcours.aGenerer),
+              style: FilledButton.styleFrom(
+                backgroundColor: Habibo.neutreDoux,
+                foregroundColor: Habibo.texte,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              child: const Text(
+                'Annuler',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Grand panneau bleu pâle aux angles du haut arrondis, qui contient la liste.
+  Widget _panneau(List<Commande> commandes, double bas) {
+    final pret = _parcours == _EtatParcours.pret;
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: const BoxDecoration(
+        color: Habibo.bleuDoux,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(44)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: RefreshIndicator(
+        color: Habibo.bleu,
+        onRefresh: _chargerCommandes,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          // Le bas laisse la place à la barre de navigation flottante.
+          padding: EdgeInsets.fromLTRB(20, 24, 20, bas + 24),
+          children: [
+            _barreTitre(),
+            const SizedBox(height: 24),
+            // Parcours prêt : la liste devient un simple récapitulatif.
+            if (!pret) ...[
+              _ligneRecherche(commandes.length),
+              const SizedBox(height: 14),
+              _filtres(),
+              const SizedBox(height: 16),
+            ],
+            ..._contenu(commandes),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _barreTitre() {
+    return Row(
+      children: [
+        IconButton(
+          tooltip: 'Réinitialiser les filtres',
+          onPressed: _grossesSeulement || _recherche.isNotEmpty
+              ? _reinitialiserFiltres
+              : null,
+          icon: const Icon(LucideIcons.listFilter, size: 26),
+          color: Habibo.texte,
+          disabledColor: Habibo.texte,
+        ),
+        const Expanded(
+          child: Text(
+            'DISPONIBLES',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Habibo.texte,
+              fontSize: 18,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Actualiser',
+          onPressed: _chargement ? null : _chargerCommandes,
+          icon: const Icon(LucideIcons.arrowUpRight, size: 26),
+          color: Habibo.texte,
+          disabledColor: Habibo.texte,
         ),
       ],
     );
   }
 
-  List<Widget> _contenu() {
+  void _reinitialiserFiltres() {
+    _rechercheController.clear();
+    setState(() {
+      _recherche = '';
+      _grossesSeulement = false;
+    });
+  }
+
+  Widget _ligneRecherche(int nombre) {
+    return Row(
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: 38,
+            child: TextField(
+              controller: _rechercheController,
+              onChanged: (valeur) => setState(() => _recherche = valeur),
+              textInputAction: TextInputAction.search,
+              style: const TextStyle(color: Habibo.texte, fontSize: 13),
+              decoration: InputDecoration(
+                hintText: 'Rechercher une commande',
+                hintStyle: const TextStyle(
+                  color: Habibo.texteDiscret,
+                  fontSize: 13,
+                ),
+                prefixIcon: const Icon(
+                  LucideIcons.search,
+                  size: 16,
+                  color: Habibo.texteDiscret,
+                ),
+                filled: true,
+                fillColor: const Color(0xFFD9E5F2),
+                contentPadding: EdgeInsets.zero,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(19),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          '$nombre commande${nombre > 1 ? 's' : ''}',
+          style: const TextStyle(color: Habibo.texte, fontSize: 12),
+        ),
+      ],
+    );
+  }
+
+  Widget _filtres() {
+    return Row(
+      children: [
+        PastilleFiltre(
+          libelle: 'Tous',
+          actif: !_grossesSeulement,
+          onTap: () => setState(() => _grossesSeulement = false),
+        ),
+        const SizedBox(width: 8),
+        PastilleFiltre(
+          libelle: 'Grosses commandes',
+          actif: _grossesSeulement,
+          onTap: () => setState(() => _grossesSeulement = true),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _contenu(List<Commande> commandes) {
     if (_chargement && _commandes.isEmpty) {
       return const [
         Padding(
@@ -288,13 +583,9 @@ class EcranListeCommandeState extends State<EcranListeCommande> {
 
     if (_erreur != null) {
       return [
-        _etatVide(
-          icone: LucideIcons.triangleAlert,
-          titre: 'Chargement impossible',
-          texte: _erreur!,
-          couleur: Habibo.rouge,
-          fond: Habibo.rougeDoux,
-          action: TextButton(
+        _message(_erreur!, couleur: Habibo.rouge),
+        Center(
+          child: TextButton(
             onPressed: _chargerCommandes,
             style: TextButton.styleFrom(foregroundColor: Habibo.bleu),
             child: const Text('Réessayer'),
@@ -303,229 +594,113 @@ class EcranListeCommandeState extends State<EcranListeCommande> {
       ];
     }
 
-    if (_commandes.isEmpty) {
+    if (commandes.isEmpty) {
       return [
-        _etatVide(
-          icone: LucideIcons.package,
-          titre: 'Aucune commande',
-          texte: 'Ce journal ne contient encore aucune commande.',
+        _message(
+          _commandes.isEmpty
+              ? 'Ce journal ne contient encore aucune commande.'
+              : 'Aucun résultat.',
         ),
       ];
     }
 
-    final commandes = _commandesAffichees;
-    final grosses = _commandes.where(_estGrosse).length;
-
     return [
-      _carteParcours(),
-      const SizedBox(height: 20),
-      FiltresPastilles(
-        marge: 0,
-        filtres: [
-          FiltrePastille(libelle: 'Toutes', compteur: _commandes.length),
-          FiltrePastille(libelle: 'Grosses commandes', compteur: grosses),
-        ],
-        selection: _grossesSeulement ? 1 : 0,
-        onChange: (index) => setState(() => _grossesSeulement = index == 1),
-      ),
-      const SizedBox(height: 16),
-      if (commandes.isEmpty)
-        _etatVide(
-          icone: LucideIcons.package,
-          titre: 'Aucune grosse commande',
-          texte: 'Aucune commande ne dépasse $_seuilGrosseCommande packs.',
-        )
-      else
-        for (final commande in commandes) ...[
-          _carteCommande(commande),
-          const SizedBox(height: 12),
-        ],
+      for (var i = 0; i < commandes.length; i++) ...[
+        if (i > 0) const SizedBox(height: 12),
+        _carteCommande(commandes[i]),
+      ],
     ];
   }
 
-  /// Le grand bouton qui lance le meilleur parcours de prélèvement.
-  Widget _carteParcours() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: Habibo.carte(rayon: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: Habibo.bleuDoux,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  LucideIcons.route,
-                  size: 22,
-                  color: Habibo.bleu,
-                ),
-              ),
-              const SizedBox(width: 14),
-              const Expanded(
-                child: Text(
-                  'Prêt à prélever ?',
-                  style: TextStyle(
-                    color: Habibo.texte,
-                    fontSize: 19,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Toutes les commandes sont regroupées dans le meilleur ordre de '
-            'passage entre les emplacements.',
-            style: TextStyle(
-              color: Habibo.texteSecondaire,
-              fontSize: 14,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 18),
-          SizedBox(
-            width: double.infinity,
-            height: 54,
-            child: FilledButton.icon(
-              onPressed: _ouvrirParcours,
-              style: FilledButton.styleFrom(
-                backgroundColor: Habibo.bleu,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-              icon: const Icon(LucideIcons.route, size: 20),
-              label: const Text(
-                'Générer le meilleur parcours',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Une commande : article, quantité, et accès à ses meilleurs emplacements.
+  /// Une commande, comme une carte de journal : l'article en haut, la
+  /// quantité et « GROSSE » en bas. Toucher la carte montre les emplacements.
   Widget _carteCommande(Commande commande) {
     final grosse = _estGrosse(commande);
     final enChargement = _commandeEnChargement == commande.idCommande;
+    final packs = commande.quantiteDemande;
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: Habibo.carte(rayon: 22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return Material(
+      color: Habibo.surface,
+      borderRadius: BorderRadius.circular(8),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _commandeEnChargement != null
+            ? null
+            : () => _consulterEmplacements(commande),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Column(
             children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: Habibo.bleuDoux,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  LucideIcons.package,
-                  size: 22,
-                  color: Habibo.bleu,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      commande.nomArticle,
-                      maxLines: 2,
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      commande.nomArticle.toUpperCase(),
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Habibo.texte,
-                        fontSize: 17,
+                        fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: -0.2,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        _pastille(
-                          '${commande.quantiteDemande} pack'
-                          '${commande.quantiteDemande > 1 ? 's' : ''}',
-                          Habibo.bleu,
-                          Habibo.bleuDoux,
-                        ),
-                        if (grosse)
-                          _pastille(
-                            'Grosse commande',
-                            Habibo.orange,
-                            Habibo.orangeDoux,
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            height: 46,
-            child: FilledButton(
-              onPressed: enChargement
-                  ? null
-                  : () => _consulterEmplacements(commande),
-              style: FilledButton.styleFrom(
-                backgroundColor: Habibo.bleuDoux,
-                foregroundColor: Habibo.bleu,
-                disabledBackgroundColor: Habibo.bleuDoux,
-                disabledForegroundColor: Habibo.bleu,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              child: enChargement
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
+                  ),
+                  const SizedBox(width: 12),
+                  if (enChargement)
+                    const SizedBox(
+                      width: 16,
+                      height: 16,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         color: Habibo.bleu,
                       ),
                     )
-                  : const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(LucideIcons.mapPin, size: 18),
-                        SizedBox(width: 8),
-                        Text(
-                          'Voir les meilleurs emplacements',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
+                  else
+                    const Icon(
+                      LucideIcons.mapPin,
+                      size: 16,
+                      color: Habibo.texteDiscret,
+                      semanticLabel: 'Voir les emplacements',
                     ),
-            ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Text(
+                    '$packs PACK${packs > 1 ? 'S' : ''}',
+                    style: const TextStyle(
+                      color: Habibo.texte,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (grosse)
+                    const Text(
+                      'GROSSE',
+                      style: TextStyle(
+                        color: Habibo.vert,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                ],
+              ),
+            ],
           ),
-        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _message(String texte, {Color couleur = Habibo.texteSecondaire}) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 40, 0, 8),
+      child: Text(
+        texte,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: couleur, fontSize: 15),
       ),
     );
   }
@@ -703,51 +878,6 @@ class EcranListeCommandeState extends State<EcranListeCommande> {
       ),
     );
   }
-
-  /// Message centré (vide, erreur) avec une icône dans une tuile.
-  Widget _etatVide({
-    required IconData icone,
-    required String titre,
-    required String texte,
-    Color couleur = Habibo.bleu,
-    Color fond = Habibo.bleuDoux,
-    Widget? action,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 32),
-      child: Column(
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: fond,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Icon(icone, size: 28, color: couleur),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            titre,
-            style: const TextStyle(
-              color: Habibo.texte,
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            texte,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Habibo.texteSecondaire,
-              fontSize: 14,
-              height: 1.4,
-            ),
-          ),
-          if (action != null) ...[const SizedBox(height: 8), action],
-        ],
-      ),
-    );
-  }
 }
+
+enum _EtatParcours { aGenerer, generation, pret }
