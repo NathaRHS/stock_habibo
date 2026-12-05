@@ -11,7 +11,8 @@ public record DetailJournalResponse(
         String reference,
         Integer quantiteConditionnement,
         LocalDate dlc,
-        LocalDate dlv
-        
+        LocalDate dlv,
+        // null si aucun ecart n'a ete signale sur ce lot
+        Integer quantiteConditionnementAttendue
 ){
 }

@@ -32,6 +32,9 @@ class JournalMouvement {
   bool get estOuvrable =>
       statutNormalise == 'EN COURS' || statutNormalise == 'MODIFIE';
 
+  /// Entrée affectée : l'opérateur la range (écran de rangement).
+  bool get estARanger => type == 'ENTREE' && statutNormalise == 'AFFECTEE';
+
   bool get estValide =>
       statutNormalise == 'VALIDE' || statutNormalise == 'AFFECTEE';
 

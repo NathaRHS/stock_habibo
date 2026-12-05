@@ -45,6 +45,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/user/login")
                         .permitAll()
 
+                        // Mot de passe oublie : demande sans connexion (reponse neutre)
+                        .requestMatchers(HttpMethod.POST, "/user/mot-de-passe-oublie")
+                        .permitAll()
+
                         .requestMatchers("/error")
                         .permitAll()
 
@@ -75,6 +79,10 @@ public class SecurityConfig {
                                 "/lignes-picking/scan")
                         .hasAnyRole("OPERATEUR", "ADMIN")
 
+                        // Rangement : l'operateur confirme qu'un produit est pose.
+                        .requestMatchers(HttpMethod.POST, "/rangements/*/poser")
+                        .hasAnyRole("OPERATEUR", "ADMIN")
+
                         // "Aucun produit ici" : l'operateur ferme une ligne de picking.
                         .requestMatchers(HttpMethod.POST, "/lignes-picking/*/impossible")
                         .hasAnyRole("OPERATEUR", "ADMIN")
@@ -82,6 +90,18 @@ public class SecurityConfig {
                         // Deconnexion : tout utilisateur connecte (trace dans le journal).
                         .requestMatchers(HttpMethod.POST, "/user/logout")
                         .authenticated()
+
+                        // Decision sur un journal : adresse commune aux deux roles.
+                        // JournalMouvementService.verifierRoleDecision reserve les
+                        // inventaires a l'auditeur et le reste a l'administrateur.
+                        .requestMatchers(HttpMethod.POST,
+                                "/journaux-mouvements/*/valider",
+                                "/journaux-mouvements/*/demander-modification")
+                        .hasAnyRole("ADMIN", "AUDITEUR")
+
+                        // Reajustement du stock apres inventaire : l'auditeur seul.
+                        .requestMatchers(HttpMethod.POST, "/inventaire/*/ajuster")
+                        .hasRole("AUDITEUR")
 
                         .requestMatchers(HttpMethod.POST, "/**")
                         .hasRole("ADMIN")

@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schéma de la base de données</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { display: flex; flex-direction: column; height: 100vh; font-family: Helvetica, Arial, sans-serif; color: #18212a; background: #fff; }
+  header { padding: 14px 20px 0; border-bottom: 1px solid #dfe4e8; }
+  h1 { font-size: 18px; font-weight: 500; }
+  nav { display: flex; gap: 4px; margin-top: 12px; overflow-x: auto; }
+  nav button { padding: 9px 14px; font: inherit; font-size: 13px; color: #667482; background: none; border: 0; border-bottom: 2px solid transparent; white-space: nowrap; cursor: pointer; }
+  nav button.choisi { color: #01498e; border-color: #01498e; font-weight: 700; }
+  .barre { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 20px; font-size: 12px; color: #667482; }
+  .barre p { flex: 1; min-width: 260px; }
+  .barre button { height: 30px; padding: 0 12px; font: inherit; color: #01498e; background: #eaf2fa; border: 0; border-radius: 6px; cursor: pointer; }
+  .legende[hidden] { display: none; }
+  .legende { display: flex; flex-wrap: wrap; gap: 16px; padding: 0 20px 10px; font-size: 11px; color: #667482; }
+  .legende i { display: inline-block; width: 12px; height: 12px; margin-right: 5px; vertical-align: -2px; border-radius: 3px; }
+  #zone { flex: 1; overflow: auto; background: #f7f8fa radial-gradient(#d5dbe1 1px, transparent 1px) 0 0 / 18px 18px; cursor: grab; }
+  #zone svg { display: block; touch-action: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Schéma de la base de données <small style="font-size:12px;color:#667482">stock_habibo</small></h1>
+  <nav id="onglets"></nav>
+</header>
+<div class="barre">
+  <p id="description"></p>
+  <label id="optionUser"><input type="checkbox" id="voirUser"> Liens vers t_user</label>
+  <button id="moins" title="Zoom arrière">−</button>
+  <button id="plus" title="Zoom avant">+</button>
+  <button id="ajuster">Ajuster</button>
+  <button id="exportPng">Télécharger PNG</button>
+  <button id="exportSvg">Télécharger SVG</button>
+</div>
+<div class="legende">
+  <span><i style="background:#01498e"></i>Table du domaine</span>
+  <span><i style="background:#5c7186"></i>Table partagée entre domaines</span>
+  <span><i style="border:1px dashed #98a2ab"></i>Référence (détail dans un autre onglet)</span>
+  <span><b>PK</b> clé primaire · <b style="color:#01498e">FK</b> clé étrangère · <b>U</b> unique · <b>*</b> obligatoire</span>
+  <span>Relations : <b>1</b> ou <b>0..1</b> côté table référencée, <b>n</b> côté clé étrangère</span>
+</div>
+<main id="zone"></main>
+
+<script>
+/* Colonne : "nom|type|options|table référencée"
+   options : p = clé primaire, u = unique, n = obligatoire, o = relation un-à-un
+   Source : annotations JPA des entités Java (types SQL déduits des types Java). */
+const T = {
+  t_article: ["id|bigint|pn", "nom_article|varchar|n", "code_bar|varchar|nu", "photo_url|varchar", "contenance_valeur|decimal(10,3)",
+    "type_produit_id|bigint|n|t_type_produit", "type_conditionnement_id|bigint|n|t_type_conditionnement",
+    "famille_id|bigint||t_famille", "unite_id|bigint||t_unite", "societe_id|bigint||t_societe"],
+  t_article_conditionnement: ["id|bigint|pn", "article_id|bigint|n|t_article", "type_conditionnement_id|bigint|n|t_type_conditionnement",
+    "code_barres|varchar", "quantite_piece_standard|int|n"],
+  t_palette_conditionnement: ["id|bigint|pn", "article_conditionnement_id|bigint|nuo|t_article_conditionnement", "quantite|int|n"],
+  t_famille: ["id|bigint|pn", "nom|varchar(100)|nu"],
+  t_unite: ["id|bigint|pn", "nom_unite|varchar(20)|nu"],
+  t_type_produit: ["id|bigint|pn", "nom_type|varchar|nu"],
+  t_type_conditionnement: ["id|bigint|pn", "nom_conditionnement|varchar(100)|nu"],
+  t_societe: ["id|bigint|pn", "nom_societe|varchar|nu"],
+
+  t_rack: ["id|bigint|pn", "nom_rack|varchar|nu", "nombre_etages|int|n", "ordre|int"],
+  t_emplacement: ["id|bigint|pn", "rack_id|bigint|n|t_rack", "nom_emplacement|varchar|n", "numero_etage|int|n", "ordre_dans_etage|int"],
+  t_parametre_suggestion: ["cle|varchar(50)|pn", "valeur|decimal(10,3)|n", "description|varchar|n", "date_modification|datetime|n"],
+  v_stock_par_emplacement: ["article_id|bigint||t_article", "emplacement_id|bigint||t_emplacement", "quantite_stock|calculé"],
+
+  t_journal_mouvement: ["id|bigint|pn", "reference|varchar|nu", "type_mouvement_journal_id|bigint|n|t_type_mouvement_journal",
+    "statut_id|bigint|n|t_statut_journal_mouvement", "fournisseur_id|bigint||t_societe", "nom_client|varchar",
+    "url_piece_jointe|varchar", "url_bon_livraison|varchar", "journal_origine_id|bigint||t_journal_mouvement"],
+  t_detail_journal: ["id|bigint|pn", "journal_mouvement_id|bigint|n|t_journal_mouvement", "article_id|bigint|n|t_article",
+    "quantite|int|n", "quantite_conditionnement|int", "dlc|date", "dlv|date", "quantite_conditionnement_attendue|int"],
+  t_type_mouvement_journal: ["id|bigint|pn", "nom_type_mouvement|varchar(50)|nu", "sens|smallint|n"],
+  t_statut_journal_mouvement: ["id|bigint|pn", "nom|varchar(50)|nu"],
+  t_historique_journal_mouvement_statut: ["id|bigint|pn", "journal_mouvement_id|bigint|n|t_journal_mouvement",
+    "statut_id|bigint|n|t_statut_journal_mouvement", "date_changement|datetime|n", "user_id|bigint||t_user"],
+  t_user_journal_mouvement: ["id|bigint|pn", "journal_mouvement_id|bigint|n|t_journal_mouvement", "user_id|bigint|n|t_user",
+    "statut_participation|enum(20)|n", "date_debut|datetime|n", "date_fin|datetime"],
+
+  t_mouvement_stock: ["id|bigint|pn", "detail_journal_id|bigint|n|t_detail_journal", "type_mouvement_id|bigint|n|t_type_mouvement",
+    "conditionnement_id|bigint|n|t_article_conditionnement", "emplacement_id|bigint||t_emplacement", "user_id|bigint|n|t_user",
+    "en_reserve|boolean|n", "nombre_conditionnements|int|n", "quantite_pieces_reelle|int|n", "date_mouvement|datetime|n", "commentaire|varchar(500)", "date_rangement|datetime", "rangeur_id|bigint||t_user"],
+  v_mouvement_signe: ["id|bigint||t_mouvement_stock", "emplacement_id|bigint||t_emplacement", "article_id|bigint||t_article",
+    "dlc|date", "dlv|date", "nom_type_mouvement|varchar", "quantite_signee|calculé", "date_mouvement|datetime"],
+  t_type_mouvement: ["id|bigint|pn", "nom_type_mouvement|varchar(50)|nu", "sens|smallint|n"],
+
+  t_commande: ["id|bigint|pn", "journal_mouvement_id|bigint||t_journal_mouvement", "article_id|bigint||t_article", "user_id|bigint||t_user",
+    "quantite_demande|int", "quantite_reel|int", "etat|boolean", "isChecked|boolean", "remarque|varchar(255)"],
+  t_picking: ["id|bigint|pn", "journal_mouvement_id|bigint|n|t_journal_mouvement", "rack_depart_id|bigint|n|t_rack",
+    "statut_id|bigint|n|t_statut_picking", "user_id|bigint|n|t_user", "date_generation_picking|datetime|n", "date_debut|datetime", "date_fin|datetime"],
+  t_ligne_picking: ["id|bigint|pn", "picking_id|bigint|n|t_picking", "commande_id|bigint|n|t_commande",
+    "emplacement_id|bigint|n|t_emplacement", "detail_journal_source_id|bigint|n|t_detail_journal",
+    "article_conditionnement_id|bigint|n|t_article_conditionnement", "statut_id|bigint|n|t_statut_ligne_picking",
+    "ordre_passage|int|n", "quantite_conditionnements_a_prelever|int|n", "quantite_pieces_a_prelever|int|n", "date_reservation|datetime|n"],
+  t_prelevement: ["id|bigint|pn", "commande_id|bigint||t_commande", "ligne_picking_id|bigint||t_ligne_picking",
+    "emplacement_id|bigint||t_emplacement", "statut_prelevement_id|bigint|n|t_statut_prelevement", "user_id|bigint|n|t_user",
+    "quantitePiecesPrelevee|int", "date_prelevement|datetime", "dlc|date", "dlv|date"],
+  t_statut_picking: ["id|bigint|pn", "nom|varchar(50)|nu"],
+  t_statut_ligne_picking: ["id|bigint|pn", "nom|varchar(50)|nu"],
+  t_statut_prelevement: ["id|bigint|pn", "nom_statut|varchar(50)|nu"],
+  t_historique_picking_statut: ["id|bigint|pn", "picking_id|bigint|n|t_picking", "statut_id|bigint|n|t_statut_picking",
+    "date_changement|datetime|n", "user_id|bigint||t_user"],
+  t_historique_ligne_picking_statut: ["id|bigint|pn", "ligne_picking_id|bigint|n|t_ligne_picking",
+    "statut_id|bigint|n|t_statut_ligne_picking", "date_changement|datetime|n", "user_id|bigint||t_user"],
+
+  t_comptage_inventaire: ["id|bigint|pn", "detail_journal_id|bigint|n|t_detail_journal", "emplacement_id|bigint|n|t_emplacement",
+    "user_id|bigint||t_user", "dlc|date", "dlv|date", "quantite_theorique|int", "quantite_comptee|int|n", "date_comptage|datetime|n"],
+  v_ecart_inventaire: ["comptage_id|bigint||t_comptage_inventaire", "journal_id|bigint||t_journal_mouvement", "emplacement_id|bigint||t_emplacement",
+    "article_id|bigint||t_article", "dlc|date", "dlv|date", "quantite_comptee|int", "quantite_theorique|calculé", "ecart|calculé"],
+
+  t_user: ["id|bigint|pn", "role_id|bigint|n|t_roles", "username|varchar|nu", "matricule|varchar|nu", "email|varchar|nu",
+    "password_hash|varchar|n", "image_user|varchar"],
+  t_roles: ["id|bigint|pn", "nom_role|varchar|nu"],
+  t_journal_user: ["id|bigint|pn", "user_id|bigint||t_user", "matricule_saisi|varchar(100)", "type|enum(40)|n",
+    "cible_type|enum(40)", "cible_id|bigint", "details|varchar(500)", "date_evenement|datetime|n"],
+  t_notification: ["id|bigint|pn", "destinataire_id|bigint|n|t_user", "journal_id|bigint||t_journal_mouvement",
+    "detail_journal_id|bigint||t_detail_journal", "emplacement_id|bigint||t_emplacement", "categorie|enum(40)|n", "type|enum(60)|n",
+    "priorite|enum(20)|n", "titre|varchar(180)|n", "message|varchar(1000)|n", "url_cible|varchar(300)", "lu|boolean|n",
+    "traitee|boolean|n", "date_creation|datetime|n", "date_lecture|datetime", "date_traitement|datetime"]
+};
+
+/* Unicités portant sur plusieurs colonnes. */
+const UNIQUES = {
+  t_detail_journal: ["journal_mouvement_id, article_id"],
+  t_comptage_inventaire: ["detail_journal_id, emplacement_id, dlc, dlv"],
+  t_user_journal_mouvement: ["journal_mouvement_id, user_id"],
+  t_ligne_picking: ["picking_id, ordre_passage"],
+  t_emplacement: ["rack_id, numero_etage, nom_emplacement", "rack_id, numero_etage, ordre_dans_etage"]
+};
+
+/* Colonnes affichées pour une table en simple référence. */
+const RESUME = {
+  t_article: 2, t_article_conditionnement: 1, t_societe: 2, t_rack: 2, t_emplacement: 3, t_type_mouvement_journal: 2,
+  t_journal_mouvement: 2, t_detail_journal: 1, t_user: 1
+};
+
+/* Chaque colonne de mise en page : "table" (du domaine), "~table" (partagée), "?table" (référence), "#vue". */
+const VUES = [
+  { nom: "Produits", description: "Catalogue : un article, ses conditionnements et la capacité d'une palette.",
+    colonnes: [["t_famille", "t_unite", "t_type_produit", "t_societe"], ["t_article"],
+      ["t_article_conditionnement", "t_type_conditionnement"], ["t_palette_conditionnement"]] },
+  { nom: "Entrepôt", description: "Racks et emplacements. La vue calcule le stock à partir des mouvements (ce n'est pas une table).",
+    colonnes: [["t_rack", "t_parametre_suggestion"], ["t_emplacement"], ["#v_stock_par_emplacement"], ["?t_article"]] },
+  { nom: "Journaux (socle)", decalages: [0, 0, 12, 0],description: "Base commune aux entrées, sorties et inventaires : le journal, ses lignes, son statut et ses participants.",
+    colonnes: [["t_type_mouvement_journal", "?t_societe"], ["t_journal_mouvement", "t_statut_journal_mouvement"],
+      ["t_detail_journal", "t_historique_journal_mouvement_statut", "t_user_journal_mouvement"], ["?t_article"]] },
+  { nom: "Entrée et stock", description: "Une entrée est un journal ; ses lignes donnent lieu à des mouvements de stock. Les sorties et les réajustements d'inventaire (AJUSTEMENT_POSITIF / AJUSTEMENT_NEGATIF) écrivent aussi dans t_mouvement_stock. La vue signe chaque mouvement.",
+    colonnes: [["?t_societe", "?t_type_mouvement_journal"], ["~t_journal_mouvement"], ["~t_detail_journal", "?t_article"],
+      ["t_mouvement_stock", "#v_mouvement_signe"], ["t_type_mouvement", "?t_emplacement", "?t_article_conditionnement"]] },
+  { nom: "Sortie et picking", decalages: [0, 0, 0, 12],description: "Commandes d'une sortie, parcours de picking, lignes à prélever, prélèvements et statuts.",
+    colonnes: [["?t_journal_mouvement", "?t_article", "?t_rack", "t_statut_picking"],
+      ["t_commande", "t_picking", "t_historique_picking_statut"], ["t_ligne_picking", "t_prelevement"],
+      ["?t_emplacement", "?t_detail_journal", "?t_article_conditionnement", "t_statut_ligne_picking", "t_historique_ligne_picking_statut", "t_statut_prelevement"]] },
+  { nom: "Inventaire", description: "Un inventaire est un journal ; chaque lot (article + DLC + DLV) est compté emplacement par emplacement. La vue compare le compté au stock attendu.",
+    colonnes: [["?t_type_mouvement_journal"], ["~t_journal_mouvement"], ["~t_detail_journal", "?t_article"],
+      ["t_comptage_inventaire", "#v_ecart_inventaire"], ["?t_emplacement", "?t_user"]], liensUser: true },
+  { nom: "Utilisateurs", description: "Comptes, rôles, journal d'activité et notifications.",
+    colonnes: [["t_roles"], ["t_user"], ["t_journal_user", "t_notification"],
+      ["?t_journal_mouvement", "?t_detail_journal", "?t_emplacement"]], liensUser: true },
+  { nom: "Tout en paysage", synthese: true, colonnes: [],
+    description: "Toutes les tables, colonnes et liaisons sur une seule page paysage, une couleur par domaine. Survoler une table isole ses liaisons." }
+];
+
+const L = 290, ECART = 130, ENTETE = 34, LIGNE = 24, MARGE = 40;
+const zone = document.getElementById("zone");
+let vueActive = 0, zoom = 1, boites = {}, svg, taille = { w: 0, h: 0 };
+
+const colonne = texte => {
+  const [nom, type, options = "", cible = ""] = texte.split("|");
+  return { nom, type, options, cible };
+};
+const ech = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
+/* Vrai si l'onglet a des clés vers t_user sans afficher cette table. */
+function besoinUser() {
+  const codes = VUES[vueActive].colonnes.flat();
+  return !codes.some(c => c.endsWith("t_user")) &&
+    codes.some(c => c[0] !== "?" && T[c.replace(/^[~#]/, "")].some(t => colonne(t).cible === "t_user"));
+}
+
+function preparer() {
+  boites = {};
+  const piles = VUES[vueActive].colonnes.map(p => [...p]);
+  /* Case cochée : on ajoute t_user en référence dans les onglets qui ne l'affichent pas. */
+  if (document.getElementById("voirUser").checked && besoinUser()) piles[0].push("?t_user");
+  piles.forEach((pile, i) => {
+    /* Décalage vertical : évite que deux relations alignées semblent n'en former qu'une. */
+    let y = MARGE + ((VUES[vueActive].decalages || [])[i] || 0);
+    pile.forEach(code => {
+      const genre = { "~": "partagee", "?": "ref", "#": "vue" }[code[0]] || "table";
+      const nom = genre === "table" ? code : code.slice(1);
+      let cols = T[nom].map(colonne);
+      if (genre === "ref") cols = cols.slice(0, RESUME[nom] || 1).map(c => ({ ...c, cible: "" }));
+      const uniques = genre === "ref" ? [] : UNIQUES[nom] || [];
+      const h = ENTETE + (cols.length + uniques.length) * LIGNE;
+      boites[nom] = { nom, genre, cols, uniques, x: MARGE + i * (L + ECART), y, h };
+      y += h + 34;
+    });
+  });
+}
+
+function liens() {
+  const voirUser = VUES[vueActive].liensUser || document.getElementById("voirUser").checked;
+  const res = [];
+  Object.values(boites).forEach(b => b.cols.forEach((c, i) => {
+    if (c.cible && boites[c.cible] && (voirUser || c.cible !== "t_user")) res.push({ de: b, i, vers: boites[c.cible], c });
+  }));
+  return res;
+}
+
+/* Tracé orthogonal à angles arrondis, comme sur dbdiagram. */
+function chemin(x1, y1, xm, x2, y2) {
+  const r = Math.min(8, Math.abs(y2 - y1) / 2, Math.abs(xm - x1), Math.abs(x2 - xm));
+  const dy = Math.sign(y2 - y1), a = Math.sign(xm - x1), b = Math.sign(x2 - xm);
+  return `M${x1} ${y1}H${xm - a * r}Q${xm} ${y1} ${xm} ${y1 + dy * r}V${y2 - dy * r}Q${xm} ${y2} ${xm + b * r} ${y2}H${x2}`;
+}
+
+function dessinerLiens(tous) {
+  const couloirs = {}, bouts = {};
+  const traits = tous.map(l => {
+    const { de, vers, i, c } = l;
+    const y1 = de.y + ENTETE + i * LIGNE + LIGNE / 2;
+    const y2 = vers.y + ENTETE + LIGNE / 2;
+    let x1, x2, xm, s1, s2;
+    const cle = (a, b) => Math.round(a) + ":" + Math.round(b);
+    if (de.x + L < vers.x || vers.x + L < de.x) {
+      const droite = de.x < vers.x;
+      x1 = droite ? de.x + L : de.x; x2 = droite ? vers.x : vers.x + L;
+      s1 = droite ? 1 : -1; s2 = -s1;
+      const k = cle(Math.min(x1, x2), Math.max(x1, x2));
+      const n = couloirs[k] = (couloirs[k] || 0) + 1;
+      const decalage = (n % 2 ? 1 : -1) * Math.floor(n / 2) * 11;
+      xm = (x1 + x2) / 2 + decalage;
+    } else {
+      x1 = de.x + L; x2 = vers.x + L; s1 = s2 = 1;
+      const k = "m" + Math.round(Math.max(x1, x2));
+      const n = couloirs[k] = (couloirs[k] || 0) + 1;
+      xm = Math.max(x1, x2) + 16 + n * 9;
+    }
+    const d = chemin(x1, y1, xm, x2, y2);
+    const un = c.options.includes("o") ? "1" : c.options.includes("n") ? "1" : "0..1";
+    const n = c.options.includes("o") ? "0..1" : "n";
+    noter(x2, y2, s2, un);
+    return `<g class="lien" data-de="${de.nom}" data-vers="${vers.nom}">
+      <path d="${d}" fill="none" stroke="transparent" stroke-width="10"/>
+      <path class="trait" d="${d}" fill="none" stroke="#8b99a8" stroke-width="1.4"/>
+      <text x="${x1 + s1 * 5}" y="${y1 - 4}" text-anchor="${s1 > 0 ? "start" : "end"}" font-size="10" font-weight="700" fill="#506173">${n}</text>
+    </g>`;
+  }).join("");
+  /* Une seule étiquette par extrémité référencée, pour éviter les superpositions. */
+  function noter(x, y, sens, texte) {
+    const k = x + ":" + y + ":" + sens;
+    (bouts[k] = bouts[k] || { x, y, sens, valeurs: new Set() }).valeurs.add(texte);
+  }
+  const etiquettes = Object.values(bouts).map(b =>
+    `<text x="${b.x + b.sens * 5}" y="${b.y - 4}" text-anchor="${b.sens > 0 ? "start" : "end"}" font-size="10" font-weight="700" fill="#506173" stroke="#ffffff" stroke-width="4" paint-order="stroke">${[...b.valeurs].sort().reverse().join(" | ")}</text>`).join("");
+  return traits + etiquettes;
+}
+
+function dessinerBoite(b) {
+  const ref = b.genre === "ref", vue = b.genre === "vue";
+  const fond = ref || vue ? "#eef1f3" : b.genre === "partagee" ? "#5c7186" : "#01498e";
+  const encre = ref || vue ? "#415364" : "#ffffff";
+  let s = `<g class="boite" data-nom="${b.nom}" transform="translate(${b.x} ${b.y})" style="cursor:move">
+    <rect width="${L}" height="${b.h}" rx="7" fill="#ffffff" stroke="${ref || vue ? "#98a2ab" : "#c9d2da"}" ${ref || vue ? 'stroke-dasharray="5 4"' : ""}/>
+    <path d="M0 ${ENTETE}V7Q0 0 7 0H${L - 7}Q${L} 0 ${L} 7V${ENTETE}Z" fill="${fond}"/>
+    <text x="12" y="22" font-size="${b.nom.length > 30 ? 11.5 : 13}" font-weight="700" fill="${encre}">${b.nom}</text>`;
+  if (vue) s += `<text x="${L - 10}" y="22" text-anchor="end" font-size="10" fill="#667482">VUE</text>`;
+  b.cols.forEach((c, i) => {
+    const y = ENTETE + i * LIGNE;
+    const pk = c.options.includes("p");
+    if (i) s += `<line x1="1" y1="${y}" x2="${L - 1}" y2="${y}" stroke="#eef1f3"/>`;
+    const badge = pk ? "PK" : c.cible ? "FK" : c.options.includes("u") ? "U" : "";
+    const nom = c.nom + (c.options.includes("n") && !pk ? " *" : "");
+    s += `<text x="10" y="${y + 16}" font-size="9" font-weight="700" fill="${c.cible ? "#01498e" : "#667482"}">${badge}</text>
+      <text x="30" y="${y + 16}" font-size="${nom.length > 28 ? 10.5 : 11.5}" font-weight="${pk ? 700 : 400}" fill="#18212a">${ech(nom)}</text>
+      <text x="${L - 10}" y="${y + 16}" text-anchor="end" font-size="10" fill="#98a2ab">${c.type}</text>`;
+    if (c.cible && !boites[c.cible]) s += `<title>${c.nom} → ${c.cible}</title>`;
+  });
+  b.uniques.forEach((u, i) => {
+    const y = ENTETE + (b.cols.length + i) * LIGNE;
+    s += `<line x1="1" y1="${y}" x2="${L - 1}" y2="${y}" stroke="#c9d2da" stroke-dasharray="3 3"/>
+      <text x="10" y="${y + 16}" font-size="10" fill="#667482"><tspan font-weight="700">U</tspan>  (${u})</text>`;
+  });
+  if (ref && T[b.nom].length > b.cols.length) s += "<title>Table résumée : le détail est dans son onglet.</title>";
+  return s + "</g>";
+}
+
+/* Schéma complet sur une page paysage : toutes les tables, colonnes et liaisons. */
+const COULEURS = {
+  produits: ["Produits", "#dde5d6"], entrepot: ["Entrepôt", "#e5e1d8"], journaux: ["Journaux", "#d5dde8"],
+  entree: ["Entrée et stock", "#d3e2e1"], sortie: ["Sortie et picking", "#ecdcd8"],
+  inventaire: ["Inventaire", "#efe5c9"], users: ["Utilisateurs", "#e0dbe4"]
+};
+const ENCRE = "#222222", FIL = "#7a7a7a";
+const MEMBRES = {
+  produits: "t_article t_article_conditionnement t_palette_conditionnement t_famille t_unite t_type_produit t_type_conditionnement t_societe",
+  entrepot: "t_rack t_emplacement t_parametre_suggestion v_stock_par_emplacement",
+  journaux: "t_journal_mouvement t_detail_journal t_type_mouvement_journal t_statut_journal_mouvement t_historique_journal_mouvement_statut t_user_journal_mouvement",
+  entree: "t_mouvement_stock t_type_mouvement v_mouvement_signe",
+  sortie: "t_commande t_picking t_ligne_picking t_prelevement t_statut_picking t_statut_ligne_picking t_statut_prelevement t_historique_picking_statut t_historique_ligne_picking_statut",
+  inventaire: "t_comptage_inventaire v_ecart_inventaire",
+  users: "t_user t_roles t_journal_user t_notification"
+};
+const domaineDe = nom => Object.keys(MEMBRES).find(k => MEMBRES[k].split(" ").includes(nom));
+
+const PLAN = [
+  ["t_famille", "t_unite", "t_type_produit", "t_type_conditionnement", "t_article", "t_article_conditionnement", "t_palette_conditionnement", "t_societe", "t_historique_ligne_picking_statut"],
+  ["t_rack", "t_parametre_suggestion", "t_emplacement", "v_stock_par_emplacement", "t_type_mouvement_journal", "t_journal_mouvement", "t_statut_journal_mouvement", "t_statut_ligne_picking"],
+  ["t_user_journal_mouvement", "t_historique_journal_mouvement_statut", "t_detail_journal", "t_comptage_inventaire", "v_ecart_inventaire", "t_mouvement_stock", "t_type_mouvement"],
+  ["t_historique_picking_statut", "t_picking", "t_commande", "t_ligne_picking", "t_prelevement", "v_mouvement_signe"],
+  ["t_statut_picking", "t_statut_prelevement", "t_user", "t_roles", "t_journal_user", "t_notification"]
+];
+const P = { l: 230, ecart: 62, marge: 36, entete: 24, ligne: 17, pas: 6 };
+
+function disposer() {
+  const t = {};
+  const hauteurs = PLAN.map(pile => pile.reduce((s, n) => s + P.entete + (T[n].length + (UNIQUES[n] || []).length) * P.ligne, 0));
+  const larg = P.marge * 2 + PLAN.length * P.l + (PLAN.length - 1) * P.ecart;
+  const utile = Math.max(...PLAN.map((p, i) => hauteurs[i] + (p.length - 1) * 24));
+  PLAN.forEach((pile, i) => {
+    const vide = Math.min(48, (utile - hauteurs[i]) / Math.max(1, pile.length - 1));
+    let y = 24;
+    pile.forEach(nom => {
+      const cols = T[nom].map(colonne), uniques = UNIQUES[nom] || [];
+      const haut = P.entete + (cols.length + uniques.length) * P.ligne;
+      t[nom] = { nom, cols, uniques, x: P.marge + i * (P.l + P.ecart), y: Math.round(y), h: haut };
+      y += haut + vide;
+    });
+  });
+  return { t, larg, haut: utile + 24 + 56 };
+}
+
+/* Recherche de chemin (A*) sur une grille : les traits contournent les tables.
+   Les traits vers une même table peuvent se superposer, les autres sont écartés. */
+function router(plan) {
+  const { t, larg, haut } = plan, g = P.pas;
+  const W = Math.floor(larg / g) + 1, H = Math.floor((haut - 40) / g) + 1;
+  const mur = new Uint8Array(W * H), occ = [new Map(), new Map()];
+  Object.values(t).forEach(b => {
+    for (let y = Math.max(0, Math.ceil((b.y - 5) / g)); y <= Math.min(H - 1, Math.floor((b.y + b.h + 5) / g)); y++)
+      for (let x = Math.ceil((b.x - 7) / g); x <= Math.floor((b.x + P.l + 7) / g); x++) mur[y * W + x] = 1;
+  });
+  const DX = [1, -1, 0, 0], DY = [0, 0, 1, -1];
+
+  function sorties(b, yLigne) {
+    return [1, -1].map(sens => {
+      const bord = sens > 0 ? b.x + P.l : b.x;
+      const cx = sens > 0 ? Math.floor((bord + 7) / g) + 1 : Math.ceil((bord - 7) / g) - 1;
+      return { bord, sens, cx, cy: Math.round(yLigne / g), y: yLigne };
+    }).filter(s => s.cx >= 0 && s.cx < W);
+  }
+
+  function chercher(departs, arrivees, cle) {
+    const cout = new Float64Array(W * H * 4).fill(Infinity), avant = new Int32Array(W * H * 4).fill(-1);
+    const origine = new Map(), tas = [];
+    const estimer = (x, y) => Math.min(...arrivees.map(a => Math.abs(a.cx - x) + Math.abs(a.cy - y)));
+    const pousser = (p, e) => {
+      tas.push([p, e]);
+      let i = tas.length - 1;
+      while (i > 0) { const m = (i - 1) >> 1; if (tas[m][0] <= tas[i][0]) break; [tas[m], tas[i]] = [tas[i], tas[m]]; i = m; }
+    };
+    const tirer = () => {
+      const tete = tas[0], fin = tas.pop();
+      if (tas.length) {
+        tas[0] = fin;
+        for (let i = 0;;) {
+          let a = 2 * i + 1;
+          if (a >= tas.length) break;
+          if (a + 1 < tas.length && tas[a + 1][0] < tas[a][0]) a++;
+          if (tas[i][0] <= tas[a][0]) break;
+          [tas[i], tas[a]] = [tas[a], tas[i]]; i = a;
+        }
+      }
+      return tete;
+    };
+    departs.forEach(d => {
+      const e = (d.cy * W + d.cx) * 4 + (d.sens > 0 ? 0 : 1);
+      cout[e] = 0; origine.set(e, d); pousser(estimer(d.cx, d.cy), e);
+    });
+    while (tas.length) {
+      const e = tirer()[1], c = e >> 2, dir = e & 3, x = c % W, y = (c / W) | 0;
+      const a = arrivees.find(a => a.cx === x && a.cy === y && dir !== (a.sens > 0 ? 0 : 1) && dir < 2);
+      if (a) {
+        const cellules = [];
+        let k = e;
+        for (; avant[k] >= 0; k = avant[k]) cellules.push(k);
+        cellules.push(k);
+        return { cellules: cellules.reverse(), depart: origine.get(k), arrivee: a };
+      }
+      for (let d = 0; d < 4; d++) {
+        if ((d ^ 1) === dir) continue;
+        const nx = x + DX[d], ny = y + DY[d];
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H || mur[ny * W + nx]) continue;
+        const nc = ny * W + nx, sens = d < 2 ? 0 : 1;
+        let prix = 1 + (d !== dir ? 5 : 0);
+        const ici = occ[sens].get(nc);
+        if (ici) prix += ici === cle ? -0.6 : 14;
+        else {
+          const voisin = sens ? occ[1].get(nc + 1) || occ[1].get(nc - 1) : occ[0].get(nc + W) || occ[0].get(nc - W);
+          if (voisin && voisin !== cle) prix += 2.5;
+        }
+        if (occ[1 - sens].has(nc)) prix += 1.5;
+        const ne = nc * 4 + d, total = cout[e] + prix;
+        if (total < cout[ne]) { cout[ne] = total; avant[ne] = e; pousser(total + estimer(nx, ny) * 0.5, ne); }
+      }
+    }
+    return null;
+  }
+
+  const demandes = [];
+  Object.values(t).forEach(b => b.cols.forEach((c, i) => {
+    if (c.cible && t[c.cible]) {
+      const v = t[c.cible];
+      demandes.push({ de: b, vers: v, c, y1: b.y + P.entete + i * P.ligne + P.ligne / 2, y2: v.y + P.entete + P.ligne / 2 });
+    }
+  }));
+  const distance = d => Math.abs(d.de.x - d.vers.x) + Math.abs(d.y1 - d.y2);
+  demandes.sort((a, b) => distance(a) - distance(b));
+
+  return demandes.map(d => {
+    const res = chercher(sorties(d.de, d.y1), sorties(d.vers, d.y2), d.vers.nom);
+    if (!res) return { ...d, points: null };
+    const pts = res.cellules.map(e => { const c = e >> 2; return [(c % W) * g, ((c / W) | 0) * g]; });
+    res.cellules.forEach((e, i) => {
+      const c = e >> 2, s = (e & 3) < 2 ? 0 : 1;
+      occ[s].set(c, d.vers.nom);
+      if (i + 1 < res.cellules.length) occ[(res.cellules[i + 1] & 3) < 2 ? 0 : 1].set(c, d.vers.nom);
+    });
+    /* Raccord exact sur la ligne de la colonne, aux deux extrémités. */
+    const y0 = pts[0][1], yn = pts[pts.length - 1][1];
+    for (let i = 0; i < pts.length && pts[i][1] === y0; i++) pts[i] = [pts[i][0], d.y1];
+    for (let i = pts.length - 1; i >= 0 && pts[i][1] === yn; i--) pts[i] = [pts[i][0], d.y2];
+    pts.unshift([res.depart.bord, d.y1]);
+    pts.push([res.arrivee.bord, d.y2]);
+    const coins = pts.filter((p, i) => i === 0 || i === pts.length - 1 ||
+      !((pts[i - 1][0] === p[0] && pts[i + 1][0] === p[0]) || (pts[i - 1][1] === p[1] && pts[i + 1][1] === p[1])));
+    return { ...d, points: coins, s1: res.depart.sens, s2: res.arrivee.sens };
+  });
+}
+
+const arrondir = p => "M" + p.map(q => q.join(" ")).join("L");
+
+function dessinerComplet() {
+  const plan = disposer(), routes = router(plan);
+  taille = { w: plan.larg, h: Math.max(plan.haut, Math.round(plan.larg / 1.45)) };
+  const bouts = new Map();
+  const etiquette = (x, y, sens, texte, couleur) =>
+    '<text x="' + (x + sens * 3) + '" y="' + (y - 3) + '" text-anchor="' + (sens > 0 ? "start" : "end") +
+    '" font-size="8.5" fill="' + couleur + '" stroke="#ffffff" stroke-width="2.5" paint-order="stroke">' + texte + "</text>";
+  let enfants = "";
+  const traits = routes.filter(l => l.points).map(l => {
+    const couleur = FIL;
+    const d = arrondir(l.points);
+    const [x1, y1] = l.points[0], [x2, y2] = l.points[l.points.length - 1];
+    enfants += etiquette(x1, y1, l.s1, l.c.options.includes("o") ? "0..1" : "n", couleur);
+    const k = x2 + ":" + y2;
+    if (!bouts.has(k)) bouts.set(k, { x: x2, y: y2, sens: l.s2, couleur, v: new Set() });
+    bouts.get(k).v.add(l.c.options.includes("n") ? "1" : "0..1");
+    return '<g class="fil" data-de="' + l.de.nom + '" data-vers="' + l.vers.nom + '"><path d="' + d +
+      '" fill="none" stroke="' + couleur + '" stroke-width="0.8"' + (l.de.nom.startsWith("v_") ? ' stroke-dasharray="4 3"' : "") +
+      '/></g>';
+  }).join("");
+  const parents = [...bouts.values()].map(b => etiquette(b.x, b.y, b.sens, [...b.v].sort().reverse().join(" / "), b.couleur)).join("");
+
+  const boitesSvg = Object.values(plan.t).map(b => {
+    const couleur = COULEURS[domaineDe(b.nom)][1], vue = b.nom.startsWith("v_");
+    let s = '<g class="carte" data-nom="' + b.nom + '" transform="translate(' + b.x + " " + b.y + ')">' +
+      '<rect width="' + P.l + '" height="' + b.h + '" fill="#ffffff"/>' +
+      '<rect width="' + P.l + '" height="' + P.entete + '" fill="' + couleur + '"/>' +
+      '<line x1="0" y1="' + P.entete + '" x2="' + P.l + '" y2="' + P.entete + '" stroke="#4a4a4a" stroke-width="0.8"/>' +
+      '<rect width="' + P.l + '" height="' + b.h + '" fill="none" stroke="#4a4a4a" stroke-width="0.8"' + (vue ? ' stroke-dasharray="5 3"' : "") + "/>" +
+      '<text x="8" y="16.5" font-size="' + (b.nom.length > 30 ? 11 : 12.5) + '" font-weight="700" fill="' + ENCRE + '">' + b.nom + (vue ? " (vue)" : "") + "</text>";
+    b.cols.forEach((c, i) => {
+      const y = P.entete + i * P.ligne, pk = c.options.includes("p");
+      const badge = pk ? "PK" : c.cible ? "FK" : c.options.includes("u") ? "U" : "";
+      const nom = c.nom + (c.options.includes("n") && !pk ? " *" : "");
+      const teinte = "#555555";
+      if (i) s += '<line x1="1" y1="' + y + '" x2="' + (P.l - 1) + '" y2="' + y + '" stroke="#e8e8e8"/>';
+      s += '<text x="6" y="' + (y + 12) + '" font-size="8" font-weight="700" fill="' + teinte + '">' + badge + "</text>" +
+        '<text x="23" y="' + (y + 12.5) + '" font-size="' + (nom.length > 30 ? 10 : 11.5) + '" font-weight="' + (pk ? 700 : 400) + '" fill="#18212a">' + nom + "</text>" +
+        '<text x="' + (P.l - 6) + '" y="' + (y + 12) + '" text-anchor="end" font-size="8.5" fill="#7d8894">' + c.type + "</text>";
+    });
+    b.uniques.forEach((u, i) => {
+      const y = P.entete + (b.cols.length + i) * P.ligne;
+      s += '<line x1="1" y1="' + y + '" x2="' + (P.l - 1) + '" y2="' + y + '" stroke="#c9d2da" stroke-dasharray="3 3"/>' +
+        '<text x="6" y="' + (y + 12) + '" font-size="9.5" fill="#556270">U (' + u + ")</text>";
+    });
+    return s + "</g>";
+  }).join("");
+
+  let x = P.marge;
+  const bas = taille.h - 16;
+  let legende = "";
+  Object.values(COULEURS).forEach(([titre, couleur]) => {
+    legende += '<rect x="' + x + '" y="' + (bas - 10) + '" width="16" height="12" fill="' + couleur + '" stroke="#4a4a4a" stroke-width="0.6"/>' +
+      '<text x="' + (x + 22) + '" y="' + bas + '" font-size="12" fill="#18212a">' + titre + "</text>";
+    x += titre.length * 6.6 + 46;
+  });
+  legende += '<text x="' + (taille.w - P.marge) + '" y="' + bas + '" text-anchor="end" font-size="11" fill="#415364">PK : clé primaire ; FK : clé étrangère ; U : unique ; * : obligatoire</text>';
+
+  zone.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + taille.w + " " + taille.h + '" width="' + taille.w * zoom +
+    '" height="' + taille.h * zoom + '" font-family="Helvetica, Arial, sans-serif"><rect width="' + taille.w + '" height="' + taille.h +
+    '" fill="#ffffff"/>' + traits + boitesSvg + enfants + parents + legende + "</svg>";
+  svg = zone.querySelector("svg");
+  svg.dataset.sansTrait = routes.filter(l => !l.points).length;
+  svg.dataset.traits = routes.filter(l => l.points).length;
+
+  const eclairer = test => svg.querySelectorAll(".fil").forEach(fil => {
+    const oui = test && test(fil);
+    fil.style.opacity = !test || oui ? 1 : 0.08;
+    fil.querySelector("path").setAttribute("stroke-width", oui ? 2 : 0.8);
+    fil.querySelector("path").setAttribute("stroke", oui ? "#000000" : FIL);
+  });
+  svg.querySelectorAll(".carte").forEach(g => {
+    g.addEventListener("mouseenter", () => eclairer(fil => fil.dataset.de === g.dataset.nom || fil.dataset.vers === g.dataset.nom));
+    g.addEventListener("mouseleave", () => eclairer(null));
+  });
+}
+
+function dessiner() {
+  if (VUES[vueActive].synthese) return dessinerComplet();
+  const toutes = Object.values(boites);
+  taille.w = Math.max(...toutes.map(b => b.x + L)) + MARGE + 60;
+  taille.h = Math.max(...toutes.map(b => b.y + b.h)) + MARGE;
+  zone.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${taille.w} ${taille.h}" width="${taille.w * zoom}" height="${taille.h * zoom}" font-family="Helvetica, Arial, sans-serif">
+    ${dessinerLiens(liens())}${toutes.map(dessinerBoite).join("")}</svg>`;
+  svg = zone.querySelector("svg");
+  svg.querySelectorAll(".boite").forEach(g => {
+    g.addEventListener("mouseenter", () => surligner(l => l.dataset.de === g.dataset.nom || l.dataset.vers === g.dataset.nom));
+    g.addEventListener("mouseleave", () => surligner(null));
+    g.addEventListener("pointerdown", e => deplacer(e, boites[g.dataset.nom]));
+  });
+  svg.querySelectorAll(".lien").forEach(g => {
+    g.addEventListener("mouseenter", () => surligner(l => l === g));
+    g.addEventListener("mouseleave", () => surligner(null));
+  });
+}
+
+function surligner(test) {
+  svg.querySelectorAll(".lien").forEach(l => {
+    const oui = test && test(l);
+    const trait = l.querySelector(".trait");
+    trait.setAttribute("stroke", oui ? "#e08a00" : "#8b99a8");
+    trait.setAttribute("stroke-width", oui ? 2.6 : 1.4);
+    l.style.opacity = !test || oui ? 1 : 0.18;
+  });
+}
+
+function deplacer(e, boite) {
+  e.preventDefault();
+  const depart = { x: e.clientX, y: e.clientY, bx: boite.x, by: boite.y };
+  const bouger = ev => {
+    boite.x = Math.max(10, depart.bx + (ev.clientX - depart.x) / zoom);
+    boite.y = Math.max(10, depart.by + (ev.clientY - depart.y) / zoom);
+    dessiner();
+  };
+  const fin = () => { removeEventListener("pointermove", bouger); removeEventListener("pointerup", fin); };
+  addEventListener("pointermove", bouger);
+  addEventListener("pointerup", fin);
+}
+
+/* Glisser le fond pour se déplacer. */
+zone.addEventListener("pointerdown", e => {
+  if (e.target.closest(".boite")) return;
+  const d = { x: e.clientX, y: e.clientY, l: zone.scrollLeft, t: zone.scrollTop };
+  const bouger = ev => { zone.scrollLeft = d.l - ev.clientX + d.x; zone.scrollTop = d.t - ev.clientY + d.y; };
+  const fin = () => { removeEventListener("pointermove", bouger); removeEventListener("pointerup", fin); };
+  addEventListener("pointermove", bouger);
+  addEventListener("pointerup", fin);
+});
+
+function changerZoom(z) {
+  zoom = Math.min(2, Math.max(0.35, z));
+  svg.setAttribute("width", taille.w * zoom);
+  svg.setAttribute("height", taille.h * zoom);
+}
+function ajuster() {
+  changerZoom(Math.min(1.15, zone.clientWidth / taille.w, zone.clientHeight / taille.h));
+}
+
+function ouvrir(i) {
+  vueActive = i;
+  document.querySelectorAll("nav button").forEach((b, j) => b.classList.toggle("choisi", i === j));
+  document.getElementById("description").textContent = VUES[i].description;
+  document.getElementById("optionUser").hidden = !besoinUser();
+  document.querySelector(".legende").hidden = !!VUES[i].synthese;
+  preparer(); zoom = 1; dessiner(); ajuster();
+  zone.scrollTo(0, 0);
+}
+
+function sourceSvg() {
+  const copie = svg.cloneNode(true);
+  copie.setAttribute("width", taille.w);
+  copie.setAttribute("height", taille.h);
+  copie.insertAdjacentHTML("afterbegin", `<rect width="${taille.w}" height="${taille.h}" fill="#ffffff"/>`);
+  return new XMLSerializer().serializeToString(copie);
+}
+function telecharger(blob, extension) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "schema-" + VUES[vueActive].nom.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z]+/g, "-").replace(/-$/, "") + "." + extension;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+document.getElementById("exportSvg").onclick = () => telecharger(new Blob([sourceSvg()], { type: "image/svg+xml" }), "svg");
+document.getElementById("exportPng").onclick = () => {
+  const image = new Image();
+  image.onload = () => {
+    const toile = document.createElement("canvas");
+    toile.width = taille.w * 3; toile.height = taille.h * 3;
+    toile.getContext("2d").drawImage(image, 0, 0, toile.width, toile.height);
+    toile.toBlob(b => telecharger(b, "png"));
+  };
+  image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(sourceSvg());
+};
+document.getElementById("plus").onclick = () => changerZoom(zoom * 1.15);
+document.getElementById("moins").onclick = () => changerZoom(zoom / 1.15);
+document.getElementById("ajuster").onclick = ajuster;
+document.getElementById("voirUser").onchange = () => { preparer(); dessiner(); ajuster(); };
+VUES.forEach((v, i) => {
+  const b = document.createElement("button");
+  b.textContent = v.nom;
+  b.onclick = () => ouvrir(i);
+  document.getElementById("onglets").appendChild(b);
+});
+ouvrir(Math.min(VUES.length - 1, Math.max(0, parseInt(location.hash.slice(1), 10) || 0)));
+</script>
+</body>
+</html>

@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>User flow sortie</title>
+<style>
+  body { margin: 0; padding: 24px 16px; font-family: Arial, Helvetica, sans-serif; background: #eef0f2; }
+  .actions { max-width: 800px; margin: 0 auto 12px; display: flex; gap: 8px; }
+  button { padding: 8px 16px; font: inherit; font-size: 13px; border: 1px solid #c5cbd1; border-radius: 6px; background: #fff; cursor: pointer; }
+  .feuille { max-width: 800px; margin: 0 auto; background: #fff; }
+  svg { display: block; width: 100%; height: auto; }
+</style>
+</head>
+<body>
+
+<div class="actions">
+  <button id="svg">Télécharger en SVG</button>
+  <button id="png">Télécharger en PNG</button>
+</div>
+
+<div class="feuille">
+<svg id="flux" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 940" width="800" height="940" font-family="Arial, Helvetica, sans-serif" font-size="15" fill="#1c1c1c">
+  <rect width="800" height="940" fill="#ffffff"/>
+  <text x="20" y="32" font-size="18" font-weight="bold">Pour l’opérateur</text>
+
+  <!-- Liaisons -->
+  <g fill="none" stroke="#5f6368" stroke-width="1.4">
+    <path d="M130 100V132"/>
+    <path d="M130 308V344"/>
+    <path d="M130 400V436"/>
+    <path d="M130 492V528"/>
+    <path d="M130 584V620"/>
+    <path d="M130 664V700"/>
+    <path d="M240 728H252V300H420"/>
+    <path d="M425 892H252V728"/>
+    <path d="M530 438V474"/>
+    <path d="M530 518V554"/>
+    <path d="M530 598V632"/>
+    <path d="M410 690H330V530"/>
+    <path d="M330 474V416H425"/>
+    <path d="M530 828V864"/>
+    <path d="M722 450V486"/>
+  </g>
+  <g fill="#5f6368">
+    <path d="M130 132l-4.500-8h9z"/>
+    <path d="M130 344l-4.500-8h9z"/>
+    <path d="M130 436l-4.500-8h9z"/>
+    <path d="M130 528l-4.500-8h9z"/>
+    <path d="M130 620l-4.500-8h9z"/>
+    <path d="M130 700l-4.500-8h9z"/>
+    <path d="M420 300l-8-4.500v9z"/>
+    <path d="M252 786l-4.500 8h9z"/>
+    <path d="M530 474l-4.500-8h9z"/>
+    <path d="M530 554l-4.500-8h9z"/>
+    <path d="M530 632l-4.500-8h9z"/>
+    <path d="M330 530l-4.500 8h9z"/>
+    <path d="M425 416l-8-4.500v9z"/>
+    <path d="M530 864l-4.500-8h9z"/>
+    <path d="M722 486l-4.500-8h9z"/>
+  </g>
+
+  <!-- Connexion refusée -->
+  <g fill="none" stroke="#c4321a" stroke-width="1.4">
+    <path d="M215 180H290"/>
+    <path d="M370 158V78H240"/>
+  </g>
+  <g fill="#c4321a">
+    <path d="M290 180l-8-4.500v9z"/>
+    <path d="M240 78l8-4.500v9z"/>
+  </g>
+  <text x="252" y="172" text-anchor="middle" font-size="13" font-weight="bold">Non</text>
+
+  <!-- Connexion validée -->
+  <path d="M130 228V264" fill="none" stroke="#c98f00" stroke-width="1.4"/>
+  <path d="M130 264l-4.500-8h9z" fill="#c98f00"/>
+  <text x="140" y="250" font-size="13" font-weight="bold">Oui</text>
+
+  <!-- Produit trouvé : oui / non -->
+  <g fill="none" stroke="#c98f00" stroke-width="1.4">
+    <path d="M530 358V394"/>
+    <path d="M640 300H722V394"/>
+  </g>
+  <g fill="#c98f00">
+    <path d="M530 394l-4.500-8h9z"/>
+    <path d="M722 394l-4.500-8h9z"/>
+  </g>
+  <text x="540" y="380" font-size="13" font-weight="bold">Oui</text>
+  <text x="676" y="292" text-anchor="middle" font-size="13" font-weight="bold">Non</text>
+
+  <!-- Prélèvement impossible -->
+  <path d="M722 556V892H635" fill="none" stroke="#c4321a" stroke-width="1.4"/>
+  <path d="M635 892l8-4.500v9z" fill="#c4321a"/>
+
+  <!-- Quantités prélevées -->
+  <path d="M530 748V784" fill="none" stroke="#c98f00" stroke-width="1.4"/>
+  <path d="M530 784l-4.500-8h9z" fill="#c98f00"/>
+  <text x="540" y="770" font-size="13" font-weight="bold">Oui</text>
+  <text x="370" y="682" text-anchor="middle" font-size="13" font-weight="bold">Non</text>
+
+  <!-- Blocs blancs -->
+  <g fill="#ffffff" stroke="#5f6368" stroke-width="1.3">
+    <rect x="20" y="56" width="220" height="44" rx="3"/>
+    <rect x="20" y="264" width="220" height="44" rx="3"/>
+    <rect x="20" y="436" width="220" height="56" rx="3"/>
+    <rect x="20" y="620" width="220" height="44" rx="3"/>
+    <rect x="425" y="394" width="210" height="44" rx="3"/>
+    <rect x="425" y="474" width="210" height="44" rx="3"/>
+    <rect x="268" y="474" width="124" height="56" rx="3"/>
+    <rect x="425" y="864" width="210" height="56" rx="3"/>
+  </g>
+
+  <!-- Décisions -->
+  <g fill="#ffc943" stroke="#c98f00" stroke-width="1.3">
+    <path d="M130 132L215 180L130 228L45 180Z"/>
+    <path d="M530 242L640 300L530 358L420 300Z"/>
+    <path d="M530 632L650 690L530 748L410 690Z"/>
+  </g>
+
+  <!-- Erreurs, journal et ligne prélevée -->
+  <g fill="#f24822" stroke="#c4321a" stroke-width="1.3">
+    <rect x="290" y="158" width="160" height="44" rx="3"/>
+    <rect x="652" y="486" width="140" height="70" rx="3"/>
+  </g>
+  <g fill="#66d575" stroke="#2f9e44" stroke-width="1.3">
+    <rect x="20" y="344" width="220" height="56" rx="3"/>
+    <rect x="425" y="784" width="210" height="44" rx="3"/>
+  </g>
+
+  <!-- Boutons et actions -->
+  <g fill="#874fff" stroke="#5b2fc4" stroke-width="1.3">
+    <rect x="20" y="528" width="220" height="56" rx="28"/>
+    <rect x="20" y="700" width="220" height="56" rx="28"/>
+    <rect x="652" y="394" width="140" height="56" rx="28"/>
+    <rect x="425" y="554" width="210" height="44" rx="22"/>
+  </g>
+
+  <g text-anchor="middle">
+    <text x="130" y="83">Connexion</text>
+    <text x="130" y="176">Connexion</text>
+    <text x="130" y="196">validée ?</text>
+    <text x="370" y="185" fill="#ffffff" font-size="14">Erreur de connexion</text>
+    <text x="130" y="291">Liste des journaux en cours</text>
+    <text x="130" y="367">Sélection du bon</text>
+    <text x="130" y="387">journal de sortie</text>
+    <text x="130" y="459">Liste des produits à</text>
+    <text x="130" y="479">prélever pour la sortie</text>
+    <g fill="#ffffff">
+      <text x="130" y="551">Bouton « Générer</text>
+      <text x="130" y="571">le meilleur parcours »</text>
+      <text x="130" y="723">Sélection de la</text>
+      <text x="130" y="743">première étape</text>
+    </g>
+    <text x="130" y="647">Affichage du parcours</text>
+
+    <text x="530" y="296">Produit trouvé à</text>
+    <text x="530" y="316">l’emplacement ?</text>
+    <text x="530" y="421">Scanner le code-barres</text>
+    <text x="530" y="501">Saisie de la quantité</text>
+    <text x="530" y="581" fill="#ffffff" font-size="14">« Valider le prélèvement »</text>
+    <text x="330" y="497">Rester sur la</text>
+    <text x="330" y="517">même ligne</text>
+    <text x="530" y="677" font-size="14">Toute la quantité</text>
+    <text x="530" y="695" font-size="14">du produit est</text>
+    <text x="530" y="713" font-size="14">prélevée ?</text>
+    <text x="530" y="811">Ligne prélevée</text>
+    <text x="530" y="887">Sélection automatique</text>
+    <text x="530" y="907">de l’étape suivante</text>
+
+    <g fill="#ffffff" font-size="14">
+      <text x="722" y="417">Bouton « Aucun</text>
+      <text x="722" y="436">produit ici »</text>
+      <text x="722" y="508">Prélèvement</text>
+      <text x="722" y="526">marqué</text>
+      <text x="722" y="544">« impossible »</text>
+    </g>
+  </g>
+</svg>
+</div>
+
+<script>
+const dessin = document.getElementById("flux");
+const source = () => new XMLSerializer().serializeToString(dessin);
+function enregistrer(blob, nom) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = nom;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+document.getElementById("svg").onclick = () =>
+  enregistrer(new Blob([source()], { type: "image/svg+xml;charset=utf-8" }), "userflow-sortie.svg");
+document.getElementById("png").onclick = () => {
+  const image = new Image();
+  image.onload = () => {
+    const toile = document.createElement("canvas");
+    toile.width = 800 * 4;
+    toile.height = 940 * 4;
+    toile.getContext("2d").drawImage(image, 0, 0, toile.width, toile.height);
+    toile.toBlob(b => enregistrer(b, "userflow-sortie.png"), "image/png");
+  };
+  image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(source());
+};
+</script>
+</body>
+</html>

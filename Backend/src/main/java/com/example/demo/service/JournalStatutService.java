@@ -82,7 +82,10 @@ public class JournalStatutService {
             case VALIDE -> TypeEvenementUser.JOURNAL_VALIDE;
             case MODIFIE -> TypeEvenementUser.MODIFICATION_DEMANDEE;
             case AFFECTEE -> TypeEvenementUser.ENTREE_STOCK_VALIDEE;
-            case CLOTURE -> TypeEvenementUser.SORTIE_CONFIRMEE;
+            // Une sortie est cloturee a sa confirmation ; un inventaire, a son reajustement.
+            case CLOTURE -> estInventaire(journal)
+                    ? TypeEvenementUser.STOCK_REAJUSTE
+                    : TypeEvenementUser.SORTIE_CONFIRMEE;
             default -> null;
         };
         if (type == null) {
@@ -91,6 +94,11 @@ public class JournalStatutService {
 
         journalUserService.enregistrerPour(
                 user, type, CibleEvenement.JOURNAL, journal.getId(), decrire(journal));
+    }
+
+    private boolean estInventaire(JournalMouvement journal) {
+        return journal.getTypeMouvementJournal() != null
+                && "INVENTAIRE".equalsIgnoreCase(journal.getTypeMouvementJournal().getNomTypeMouvement());
     }
 
     private String decrire(JournalMouvement journal) {

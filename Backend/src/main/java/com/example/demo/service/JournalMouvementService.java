@@ -4,10 +4,13 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.demo.dto.journal.DemandeModificationRequest;
 import com.example.demo.dto.journal.DetailJournalResponse;
 import com.example.demo.dto.inventaire.ComptageInventaireResponse;
 import com.example.demo.dto.journal.JournalMouvementRequest;
@@ -35,6 +38,7 @@ import com.example.demo.repository.EmplacementRepository;
 import com.example.demo.repository.SocieteRepository;
 import com.example.demo.repository.JournalMouvementRepository;
 import com.example.demo.repository.StatutJournalMouvementRepository;
+import com.example.demo.repository.StockRepository;
 import com.example.demo.repository.TypeMouvementJournalRepository;
 import com.example.demo.repository.UserRepository;
 
@@ -54,9 +58,11 @@ public class JournalMouvementService {
     private final UserRepository userRepository;
     private final JournalStatutService journalStatutService;
     private final JournalUserService journalUserService;
+    private final StockRepository stockRepository;
 
     public JournalMouvementService(
             JournalMouvementRepository journalRepository,
+            StockRepository stockRepository,
             TypeMouvementJournalRepository typeRepository,
             StatutJournalMouvementRepository statutRepository,
             SocieteRepository fournisseurRepository,
@@ -69,6 +75,7 @@ public class JournalMouvementService {
             JournalUserService journalUserService) {
         this.journalUserService = journalUserService;
         this.journalRepository = journalRepository;
+        this.stockRepository  = stockRepository;
         this.typeRepository = typeRepository;
         this.userJournalMouvementService = userJournalMouvementService;
         this.statutRepository = statutRepository;
@@ -102,6 +109,9 @@ public class JournalMouvementService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Un inventaire est en cours : impossible de créer une entrée ou une sortie");
         }
+        verifierFournisseurEntree(
+                journal.getTypeMouvementJournal().getNomTypeMouvement(),
+                journal.getFournisseur());
 
         JournalMouvement journalSauvegarde = journalRepository.save(journal);
         journalStatutService.enregistrerStatutInitial(journalSauvegarde);
@@ -140,11 +150,15 @@ public class JournalMouvementService {
         verifierReferenceDisponible(reference, id);
         // validerDetails(request.details());
 
+        TypeMouvementJournal nouveauType = trouverType(request.typeMouvementJournalId());
+        Societe nouveauFournisseur = trouverFournisseur(request.fournisseurId());
+        verifierFournisseurEntree(nouveauType.getNomTypeMouvement(), nouveauFournisseur);
+
         journal.setReference(reference);
         journal.setUrlPieceJointe(normaliserFacultatif(request.urlPieceJointe()));
         journal.setNomClient(normaliserFacultatif(request.nomClient()));
-        journal.setFournisseur(trouverFournisseur(request.fournisseurId()));
-        journal.setTypeMouvementJournal(trouverType(request.typeMouvementJournalId()));
+        journal.setFournisseur(nouveauFournisseur);
+        journal.setTypeMouvementJournal(nouveauType);
         journalStatutService.changerStatut(
                 journal,
                 convertirStatut(trouverStatut(request.statutJournalMouvementId())));
@@ -175,6 +189,38 @@ public class JournalMouvementService {
                 CibleEvenement.JOURNAL,
                 id,
                 description);
+    }
+
+    // Une entree vient toujours d'un fournisseur : c'est lui qui decide des articles
+    // qu'on peut scanner (voir verifierSocieteArticle).
+    private void verifierFournisseurEntree(String nomType, Societe fournisseur) {
+        if ("ENTREE".equalsIgnoreCase(nomType) && fournisseur == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Le fournisseur est obligatoire pour une entrée");
+        }
+    }
+
+    // Entree : seuls les produits de la societe du fournisseur peuvent etre scannes.
+    private void verifierSocieteArticle(JournalMouvement journal, Article article) {
+        String nomType = journal.getTypeMouvementJournal().getNomTypeMouvement();
+        if (!"ENTREE".equalsIgnoreCase(nomType)) {
+            return;
+        }
+
+        Societe fournisseur = journal.getFournisseur();
+        if (fournisseur == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Cette entrée n'a pas de fournisseur : renseignez-le avant de scanner");
+        }
+        if (article.getSociete() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "L'article " + article.getNomArticle() + " n'a pas de société");
+        }
+        if (!article.getSociete().getId().equals(fournisseur.getId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Cet article appartient à " + article.getSociete().getNomSociete()
+                            + ", cette entrée vient de " + fournisseur.getNomSociete());
+        }
     }
 
     private JournalMouvement trouverJournal(Long id) {
@@ -246,7 +292,8 @@ public class JournalMouvementService {
                         detail.getJournalMouvement().getReference(),
                         detail.getQuantiteConditionnement(),
                         detail.getDlc(),
-                        detail.getDlv()))
+                        detail.getDlv(),
+                        detail.getQuantiteConditionnementAttendue()))
                 .toList();
 
         return new JournalMouvementResponse(
@@ -261,7 +308,29 @@ public class JournalMouvementService {
                 journal.getTypeMouvementJournal().getSens(),
                 journal.getStatut().getId(),
                 journal.getStatut().getNom(),
-                details);
+                details,
+                journal.getUrlBonLivraison());
+    }
+
+    // Joint le bon de livraison (deja envoye par /upload) a une sortie pas encore
+    // cloturee. Un nouvel envoi remplace le precedent.
+    public JournalMouvementResponse attacherBonLivraison(Long journalId, String url) {
+        JournalMouvement journal = trouverJournal(journalId);
+        if (!"SORTIE".equalsIgnoreCase(journal.getTypeMouvementJournal().getNomTypeMouvement())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Le bon de livraison concerne uniquement une sortie");
+        }
+        if (convertirStatut(journal.getStatut()) == StatutJournalMouvementCode.CLOTURE) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "La sortie est déjà clôturée");
+        }
+        // Seulement un fichier renvoye par /upload : pas de chemin arbitraire.
+        if (url == null || !url.matches("uploads/[^/\\\\]+") || url.contains("..")) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Fichier de bon de livraison invalide");
+        }
+        journal.setUrlBonLivraison(url);
+        return versResponse(journalRepository.save(journal));
     }
 
     // change le statut du journal
@@ -274,17 +343,81 @@ public class JournalMouvementService {
     // changer lxe statut en "validé"
     public JournalMouvementResponse valider(Long journalId) {
         JournalMouvement journal = trouverJournal(journalId);
+        verifierRoleDecision(journal);
         verifierStatutActuel(journal, StatutJournalMouvementCode.EN_ATTENTE);
         journalStatutService.changerStatut(journal, StatutJournalMouvementCode.VALIDE);
         return versResponse(journalRepository.save(journal));
     }
 
-    // changer le statut en "modifié"
-    public JournalMouvementResponse demanderModification(Long journalId) {
+    // changer le statut en "modifié". Pour une entree, « Modifier » signale les
+    // lots en ecart (quantite prevue sur le bon fournisseur) : le journal reste
+    // affectable, l'ecart sert au bon d'ecart.
+    public JournalMouvementResponse demanderModification(Long journalId, DemandeModificationRequest request) {
         JournalMouvement journal = trouverJournal(journalId);
+        verifierRoleDecision(journal);
         verifierStatutActuel(journal, StatutJournalMouvementCode.EN_ATTENTE);
+        if ("ENTREE".equalsIgnoreCase(journal.getTypeMouvementJournal().getNomTypeMouvement())) {
+            enregistrerEcarts(journal, request);
+        }
         journalStatutService.changerStatut(journal, StatutJournalMouvementCode.MODIFIE);
         return versResponse(journalRepository.save(journal));
+    }
+
+    // Qui decide d'un journal : l'auditeur pour un inventaire (l'administrateur ne
+    // fait que le creer), l'administrateur pour une entree ou une sortie.
+    // SecurityConfig ouvre ces adresses aux deux roles ; le tri se fait ici.
+    // Sans utilisateur authentifie (appel interne, tests), aucun controle.
+    private void verifierRoleDecision(JournalMouvement journal) {
+        Authentication authentification = SecurityContextHolder.getContext().getAuthentication();
+        if (authentification == null || !authentification.isAuthenticated()) {
+            return;
+        }
+        boolean inventaire = "INVENTAIRE".equalsIgnoreCase(
+                journal.getTypeMouvementJournal().getNomTypeMouvement());
+        String roleAttendu = inventaire ? "ROLE_AUDITEUR" : "ROLE_ADMIN";
+        boolean autorise = authentification.getAuthorities().stream()
+                .anyMatch(autorite -> roleAttendu.equals(autorite.getAuthority()));
+        if (!autorise) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, inventaire
+                    ? "Seul un auditeur peut valider ou faire reprendre un inventaire"
+                    : "Seul un administrateur peut valider ce journal");
+        }
+    }
+
+    private void enregistrerEcarts(JournalMouvement journal, DemandeModificationRequest request) {
+        List<DemandeModificationRequest.EcartLot> ecarts = request == null || request.ecarts() == null
+                ? List.of()
+                : request.ecarts();
+        if (ecarts.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Cochez au moins un lot en écart");
+        }
+
+        // Un nouveau signalement remplace le precedent.
+        journal.getDetails().forEach(detail -> detail.setQuantiteConditionnementAttendue(null));
+
+        for (DemandeModificationRequest.EcartLot ecart : ecarts) {
+            DetailJournal detail = journal.getDetails().stream()
+                    .filter(element -> element.getId().equals(ecart.detailJournalId()))
+                    .findFirst()
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Le lot " + ecart.detailJournalId() + " n'appartient pas à ce journal"));
+
+            Integer attendue = ecart.quantiteConditionnementAttendue();
+            if (attendue == null || attendue < 0) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Quantité attendue invalide pour " + detail.getArticle().getNomArticle());
+            }
+            if (attendue.equals(detail.getQuantiteConditionnement())) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Aucun écart pour " + detail.getArticle().getNomArticle()
+                                + " : la quantité attendue est égale à la quantité reçue");
+            }
+            detail.setQuantiteConditionnementAttendue(attendue);
+        }
     }
 
     private void verifierStatutActuel(
@@ -322,7 +455,8 @@ public class JournalMouvementService {
                 detailJournal.getJournalMouvement().getReference(),
                 detailJournal.getQuantiteConditionnement(),
                 detailJournal.getDlc(),
-                detailJournal.getDlv());
+                detailJournal.getDlv(),
+                detailJournal.getQuantiteConditionnementAttendue());
         return detailJournalResponse;
     }
 
@@ -366,6 +500,7 @@ public class JournalMouvementService {
                     "La DLV ne peut pas etre posterieure a la DLC");
         }
         Integer conditionnementsSaisis = request.quantiteConditionnement();
+        //On pouvait entrer la quantité sur l'ancien ecran 
         Integer piecesSaisies = request.quantite();
 
         if (conditionnementsSaisis == null && piecesSaisies == null) {
@@ -381,8 +516,10 @@ public class JournalMouvementService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "La quantité réelle doit être strictement positive");
         }
+        //On cherche l'article à partir du code barre scanné 
         Article article = articleRepository.findByCodeBar(request.codeBarres()).orElse(null);
 
+        //On cherche son conditionnement
         ArticleConditionnement articleConditionnement = articleConditionnementRepository
                 .findByCodeBarres(request.codeBarres()).orElse(null);
 
@@ -393,6 +530,9 @@ public class JournalMouvementService {
         if (articleConditionnement != null) {
             article = articleConditionnement.getArticle();
         }
+
+        // Entree : l'article doit etre de la societe du fournisseur du journal.
+        verifierSocieteArticle(journal, article);
 
         if (conditionnementsSaisis != null && articleConditionnement == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -468,6 +608,13 @@ public class JournalMouvementService {
         }
         if (request.emplacementId() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "L'emplacement est obligatoire");
+        }
+        // Le lot compte : les memes regles qu'a la reception.
+        if (request.dlc() == null || request.dlv() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La DLC et la DLV sont obligatoires");
+        }
+        if (request.dlv().isAfter(request.dlc())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La DLV ne peut pas depasser la DLC");
         }
         Integer conditionnementsSaisis = request.quantiteConditionnement();
 
@@ -582,17 +729,29 @@ public class JournalMouvementService {
                     "Le detail du comptage n'a pas pu etre recupere");
         }
 
-        // ComptageInventaire conserve la quantite comptee dans cet emplacement.
+        // ComptageInventaire conserve la quantite comptee pour ce lot dans cet emplacement.
         LocalDateTime dateComptage = LocalDateTime.now();
+        // Photo du stock du lot a cet instant. Elle n'est retenue qu'au premier
+        // comptage du lot dans l'emplacement (voir l'INSERT de ajouterOuIncrementer) :
+        // les scans suivants additionnent la quantite comptee sans changer cette reference.
+        Long stockLot = stockRepository.trouverQuantiteLot(
+                article.getId(),
+                emplacement.getId(),
+                request.dlc(),
+                request.dlv());
+        Integer quantiteTheorique = stockLot == null ? 0 : Math.toIntExact(stockLot);
         comptageInventaireRepository.ajouterOuIncrementer(
                 detailJournal.getId(),
                 emplacement.getId(),
+                request.dlc(),
+                request.dlv(),
                 quantiteReelle,
-
+                quantiteTheorique,
                 dateComptage);
 
         ComptageInventaire comptage = comptageInventaireRepository
-                .findByDetailJournalIdAndEmplacementId(detailJournal.getId(), emplacement.getId())
+                .findByDetailJournalIdAndEmplacementIdAndDlcAndDlv(
+                        detailJournal.getId(), emplacement.getId(), request.dlc(), request.dlv())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                         "Le comptage d'inventaire n'a pas pu etre recupere"));
         comptage.setUser(user);
@@ -633,6 +792,15 @@ public class JournalMouvementService {
 
     private ComptageInventaireResponse versComptageInventaireResponse(ComptageInventaire comptage) {
         DetailJournal detail = comptage.getDetailJournal();
+        // Positif = surplus, negatif = manque, sur le total deja compte pour ce lot
+        // dans l'emplacement. Un comptage ancien n'a pas de photo : on retombe sur
+        // le stock actuel de l'article.
+        Integer quantiteTheorique = comptage.getQuantiteTheorique() != null
+                ? comptage.getQuantiteTheorique()
+                : stockRepository.trouverQuantiteTheorique(
+                        detail.getArticle().getId(),
+                        comptage.getEmplacement().getId());
+        Integer ecart = comptage.getQuantiteComptee() - quantiteTheorique;
         return new ComptageInventaireResponse(
                 comptage.getId(),
                 detail.getId(),
@@ -642,7 +810,10 @@ public class JournalMouvementService {
                 comptage.getEmplacement().getId(),
                 comptage.getEmplacement().getNomEmplacement(),
                 comptage.getQuantiteComptee(),
-                comptage.getDateComptage());
+                ecart,
+                comptage.getDateComptage(),
+                comptage.getDlc(),
+                comptage.getDlv());
     }
 }
 

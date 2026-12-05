@@ -7,6 +7,9 @@ class Habibo {
   static const bleu = Color(0xFF064B9C);
   static const bleuDoux = Color(0xFFEAF2FA);
 
+  // Repère discret (onglet actif, pastille) : jamais en aplat.
+  static const jaune = Color(0xFFFFD84D);
+
   static const fond = Color(0xFFF7F8FA);
   static const surface = Colors.white;
   static const bordure = Color(0xFFDFE4E8);
@@ -28,4 +31,20 @@ class Habibo {
   static const rayon = 12.0;
   static const rayonCarte = 16.0;
   static const marge = 24.0;
+
+  /// Carte blanche aux angles arrondis, avec une ombre très douce.
+  static BoxDecoration carte({double rayon = 22}) {
+    return BoxDecoration(
+      color: surface,
+      borderRadius: BorderRadius.circular(rayon),
+      border: Border.all(color: bordure.withValues(alpha: 0.6)),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: 0.04),
+          blurRadius: 24,
+          offset: const Offset(0, 8),
+        ),
+      ],
+    );
+  }
 }

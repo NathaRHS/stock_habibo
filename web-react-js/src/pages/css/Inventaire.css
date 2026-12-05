@@ -530,3 +530,143 @@
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+/* Lot compté : DLC et DLV sous le nom de l'article. */
+.inventory-lot,
+.selected-article small {
+  display: block;
+  margin-top: 2px;
+  color: #71808a;
+  font-size: 12px;
+}
+
+/* Réajustement du stock */
+.inventory-cloture {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  color: var(--color-secondary);
+  font-weight: 500;
+}
+.ajustement {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.ajustement-consigne {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.ajustement-liste {
+  display: grid;
+  max-height: 50vh;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+.ajustement-liste li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--color-border);
+}
+.ajustement-liste li:last-child {
+  border-bottom: 0;
+}
+.ajustement-liste label,
+.ajustement-liste li > div {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  cursor: pointer;
+}
+.ajustement-liste label > div,
+.ajustement-liste li > div {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.ajustement-liste input {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-primary);
+}
+.ajustement-liste strong {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ajustement-liste small {
+  color: #71808a;
+  font-size: 12px;
+}
+/* L'écart, toujours visible à droite. */
+.ajustement-liste .negative,
+.ajustement-liste .positive {
+  flex-shrink: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.ajustement-liste .negative {
+  color: var(--color-danger);
+}
+.ajustement-liste .positive {
+  color: var(--color-primary);
+}
+.ajustement-resultat {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-secondary);
+}
+.ajustement-AJUSTE {
+  color: var(--color-primary);
+}
+.ajustement-IGNORE,
+.ajustement-PARTIEL {
+  color: var(--color-danger);
+}
+.ajustement-principal,
+.ajustement-secondaire {
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 6px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ajustement-principal {
+  border: 1px solid var(--color-primary);
+  background: var(--color-primary);
+  color: #fff;
+}
+.ajustement-secondaire {
+  border: 1px solid var(--color-border);
+  background: #fff;
+  color: var(--color-secondary);
+}
+.ajustement-principal:disabled,
+.ajustement-secondaire:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

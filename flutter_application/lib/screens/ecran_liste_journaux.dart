@@ -5,10 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_application/models/journal_mouvement.dart';
 import 'package:flutter_application/screens/ecran_choix_emplacement_inventaire.dart';
 import 'package:flutter_application/screens/ecran_liste_commande.dart';
+import 'package:flutter_application/screens/ecran_rangement.dart';
 import 'package:flutter_application/screens/ecran_scan_session.dart';
 import 'package:flutter_application/theme/habibo.dart';
+import 'package:flutter_application/widgets/barre_navigation.dart';
+import 'package:flutter_application/widgets/bouton_profil.dart';
 import 'package:flutter_application/widgets/carte_journal.dart';
-import 'package:flutter_application/widgets/filtres_pastilles.dart';
+import 'package:flutter_application/widgets/pastille_filtre.dart';
 import 'package:http/http.dart' as http;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -32,39 +35,28 @@ class EcranListeJournaux extends StatefulWidget {
   State<EcranListeJournaux> createState() => _EcranListeJournauxState();
 }
 
-enum _Filtre { tous, enCours, valides }
+enum _Statut { tous, enCours, valides }
 
 class _EcranListeJournauxState extends State<EcranListeJournaux> {
-  static const _jours = [
-    'Lundi',
-    'Mardi',
-    'Mercredi',
-    'Jeudi',
-    'Vendredi',
-    'Samedi',
-    'Dimanche',
-  ];
-  static const _mois = [
-    'janvier',
-    'février',
-    'mars',
-    'avril',
-    'mai',
-    'juin',
-    'juillet',
-    'août',
-    'septembre',
-    'octobre',
-    'novembre',
-    'décembre',
-  ];
+  static const _libellesType = {
+    'ENTREE': 'Entrée',
+    'SORTIE': 'Sortie',
+    'INVENTAIRE': 'Inventaire',
+  };
+  static const _libellesStatut = {
+    _Statut.tous: 'Tous les statuts',
+    _Statut.enCours: 'En cours',
+    _Statut.valides: 'Validé',
+  };
 
   final _rechercheController = TextEditingController();
 
   List<JournalMouvement> _journaux = [];
   String? _erreur;
   bool _chargement = true;
-  _Filtre _filtre = _Filtre.tous;
+  String? _type; // null = tous les types
+  _Statut _statut = _Statut.tous;
+  bool _recentsDabord = true;
   String _recherche = '';
 
   @override
@@ -149,7 +141,14 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
   Future<void> _ouvrir(JournalMouvement journal) async {
     final Widget prochainePage;
 
-    if (journal.type == 'INVENTAIRE') {
+    if (journal.estARanger) {
+      prochainePage = EcranRangement(
+        journalId: journal.id,
+        referenceJournal: journal.reference,
+        baseUrl: widget.baseUrl,
+        accessToken: widget.accessToken,
+      );
+    } else if (journal.type == 'INVENTAIRE') {
       prochainePage = EcranChoixEmplacementInventaire(
         journalId: journal.id,
         referenceJournal: journal.reference,
@@ -173,32 +172,35 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
       );
     }
 
-    await Navigator.of(
-      context,
-    ).push(MaterialPageRoute(builder: (_) => prochainePage));
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => prochainePage));
 
     if (mounted) _chargerJournaux();
   }
 
-  bool _correspondAuFiltre(JournalMouvement journal, _Filtre filtre) {
-    switch (filtre) {
-      case _Filtre.tous:
+  bool _correspondAuStatut(JournalMouvement journal) {
+    switch (_statut) {
+      case _Statut.tous:
         return true;
-      case _Filtre.enCours:
+      case _Statut.enCours:
         return journal.estOuvrable;
-      case _Filtre.valides:
+      case _Statut.valides:
         return journal.estValide;
     }
   }
 
-  int _compter(_Filtre filtre) =>
-      _journaux.where((journal) => _correspondAuFiltre(journal, filtre)).length;
+  /// Types réellement présents dans la liste (selon le rôle connecté).
+  List<String> get _typesDisponibles =>
+      _journaux.map((journal) => journal.type).toSet().toList()..sort();
+
+  bool get _aucunFiltre => _type == null && _statut == _Statut.tous;
 
   List<JournalMouvement> get _journauxAffiches {
     final texte = _recherche.trim().toLowerCase();
 
-    return _journaux.where((journal) {
-      if (!_correspondAuFiltre(journal, _filtre)) return false;
+    final liste = _journaux.where((journal) {
+      if (_type != null && journal.type != _type) return false;
+      if (!_correspondAuStatut(journal)) return false;
       if (texte.isEmpty) return true;
       return [
         journal.reference,
@@ -206,26 +208,15 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
         journal.nomClient,
       ].any((valeur) => valeur != null && valeur.toLowerCase().contains(texte));
     }).toList();
+
+    return _recentsDabord ? liste : liste.reversed.toList();
   }
 
-  String get _dateDuJour {
-    final maintenant = DateTime.now();
-    return '${_jours[maintenant.weekday - 1]} ${maintenant.day} '
-        '${_mois[maintenant.month - 1]}';
-  }
-
-  String? get _initiales {
-    final mots = (widget.nomUtilisateur ?? '')
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((mot) => mot.isNotEmpty)
-        .toList();
-    if (mots.isEmpty) return null;
-    if (mots.length == 1) {
-      final mot = mots.first;
-      return mot.substring(0, mot.length < 2 ? 1 : 2).toUpperCase();
-    }
-    return '${mots.first[0]}${mots.last[0]}'.toUpperCase();
+  void _reinitialiserFiltres() {
+    setState(() {
+      _type = null;
+      _statut = _Statut.tous;
+    });
   }
 
   @override
@@ -235,45 +226,254 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: Habibo.fond,
+        backgroundColor: Colors.white,
+        // La liste passe sous la barre flottante.
+        extendBody: true,
+        bottomNavigationBar: BarreNavigation(
+          actif: OngletNavigation.commandes,
+          onSelection: (_) {},
+        ),
         body: SafeArea(
-          child: RefreshIndicator(
-            color: Habibo.bleu,
-            onRefresh: _chargerJournaux,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.only(top: 16, bottom: 32),
-              children: [
-                _entete(),
-                const SizedBox(height: 20),
-                _champRecherche(),
-                const SizedBox(height: 16),
-                FiltresPastilles(
-                  filtres: [
-                    FiltrePastille(
-                      libelle: 'Tous',
-                      compteur: _compter(_Filtre.tous),
-                    ),
-                    FiltrePastille(
-                      libelle: 'En cours',
-                      compteur: _compter(_Filtre.enCours),
-                    ),
-                    FiltrePastille(
-                      libelle: 'Validés',
-                      compteur: _compter(_Filtre.valides),
-                    ),
-                  ],
-                  selection: _filtre.index,
-                  onChange: (index) =>
-                      setState(() => _filtre = _Filtre.values[index]),
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _entete(),
+              const SizedBox(height: 28),
+              Expanded(
+                child: Builder(
+                  builder: (contexteCorps) => _panneau(
+                    journaux,
+                    MediaQuery.paddingOf(contexteCorps).bottom,
+                  ),
                 ),
-                const SizedBox(height: 20),
-                ..._contenu(journaux),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _entete() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Habibo.marge, 16, Habibo.marge, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'HABIBO GROUP',
+                style: TextStyle(
+                  color: Habibo.texte,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              BoutonProfil(taille: 38, plein: true),
+            ],
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'LISTE DES JOURNAUX',
+            style: TextStyle(
+              color: Habibo.texte,
+              fontSize: 22,
+              fontWeight: FontWeight.w400,
+              letterSpacing: -0.3,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Consultez, contrôlez et poursuivez les journaux de l’entrepôt.',
+            style: TextStyle(color: Habibo.texte, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Grand panneau bleu pâle aux angles du haut arrondis, qui contient la liste.
+  Widget _panneau(List<JournalMouvement> journaux, double bas) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: const BoxDecoration(
+        color: Habibo.bleuDoux,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(44)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: RefreshIndicator(
+        color: Habibo.bleu,
+        onRefresh: _chargerJournaux,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          // Le bas laisse la place à la barre de navigation flottante.
+          padding: EdgeInsets.fromLTRB(20, 24, 20, bas + 24),
+          children: [
+            _barreTitre(),
+            const SizedBox(height: 24),
+            _ligneRecherche(journaux.length),
+            const SizedBox(height: 14),
+            _filtres(),
+            const SizedBox(height: 16),
+            ..._contenu(journaux),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _barreTitre() {
+    return Row(
+      children: [
+        IconButton(
+          tooltip: 'Réinitialiser les filtres',
+          onPressed: _aucunFiltre ? null : _reinitialiserFiltres,
+          icon: const Icon(LucideIcons.listFilter, size: 26),
+          color: Habibo.texte,
+          disabledColor: Habibo.texte,
+        ),
+        const Expanded(
+          child: Text(
+            'DISPONIBLES',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Habibo.texte,
+              fontSize: 18,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: _recentsDabord
+              ? 'Afficher les plus anciens d’abord'
+              : 'Afficher les plus récents d’abord',
+          onPressed: () => setState(() => _recentsDabord = !_recentsDabord),
+          icon: Icon(
+            _recentsDabord
+                ? LucideIcons.arrowUpRight
+                : LucideIcons.arrowDownRight,
+            size: 26,
+          ),
+          color: Habibo.texte,
+        ),
+      ],
+    );
+  }
+
+  Widget _ligneRecherche(int nombre) {
+    return Row(
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: 38,
+            child: TextField(
+              controller: _rechercheController,
+              onChanged: (valeur) => setState(() => _recherche = valeur),
+              textInputAction: TextInputAction.search,
+              style: const TextStyle(color: Habibo.texte, fontSize: 13),
+              decoration: InputDecoration(
+                hintText: 'Rechercher un journal',
+                hintStyle: const TextStyle(
+                  color: Habibo.texteDiscret,
+                  fontSize: 13,
+                ),
+                prefixIcon: const Icon(
+                  LucideIcons.search,
+                  size: 16,
+                  color: Habibo.texteDiscret,
+                ),
+                suffixIcon: _recherche.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Effacer',
+                        onPressed: () {
+                          _rechercheController.clear();
+                          setState(() => _recherche = '');
+                        },
+                        icon: const Icon(
+                          LucideIcons.x,
+                          size: 16,
+                          color: Habibo.texteSecondaire,
+                        ),
+                      ),
+                filled: true,
+                fillColor: const Color(0xFFD9E5F2),
+                contentPadding: EdgeInsets.zero,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(19),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          '$nombre ${nombre > 1 ? 'journaux' : 'journal'}',
+          style: const TextStyle(color: Habibo.texte, fontSize: 12),
+        ),
+      ],
+    );
+  }
+
+  Widget _filtres() {
+    final types = _typesDisponibles;
+
+    return Row(
+      children: [
+        PastilleFiltre(
+          libelle: 'Tous',
+          actif: _aucunFiltre,
+          onTap: _reinitialiserFiltres,
+        ),
+        const SizedBox(width: 8),
+        PopupMenuButton<String?>(
+          tooltip: 'Filtrer par type',
+          color: Colors.white,
+          onSelected: (valeur) => setState(() => _type = valeur),
+          itemBuilder: (_) => [
+            const PopupMenuItem<String?>(
+              value: null,
+              child: Text('Tous les types'),
+            ),
+            for (final type in types)
+              PopupMenuItem<String?>(
+                value: type,
+                child: Text(_libellesType[type] ?? type),
+              ),
+          ],
+          child: PastilleFiltre(
+            libelle: _type == null ? 'Type' : (_libellesType[_type] ?? _type!),
+            actif: false,
+            surligne: _type != null,
+            menu: true,
+          ),
+        ),
+        const SizedBox(width: 8),
+        PopupMenuButton<_Statut>(
+          tooltip: 'Filtrer par statut',
+          color: Colors.white,
+          onSelected: (valeur) => setState(() => _statut = valeur),
+          itemBuilder: (_) => [
+            for (final statut in _Statut.values)
+              PopupMenuItem<_Statut>(
+                value: statut,
+                child: Text(_libellesStatut[statut]!),
+              ),
+          ],
+          child: PastilleFiltre(
+            libelle: _statut == _Statut.tous
+                ? 'Statut'
+                : _libellesStatut[_statut]!,
+            actif: false,
+            surligne: _statut != _Statut.tous,
+            menu: true,
+          ),
+        ),
+      ],
     );
   }
 
@@ -303,126 +503,19 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
     if (journaux.isEmpty) {
       return [
         _message(
-          _journaux.isEmpty ? 'Aucun journal pour le moment.' : 'Aucun résultat.',
+          _journaux.isEmpty
+              ? 'Aucun journal pour le moment.'
+              : 'Aucun résultat.',
         ),
       ];
     }
 
-    return [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Habibo.marge),
-        child: GroupeJournaux(journaux: journaux, onOuvrir: _ouvrir),
-      ),
-    ];
-  }
-
-  Widget _entete() {
-    final initiales = _initiales;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: Habibo.marge),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _dateDuJour,
-                  style: const TextStyle(
-                    color: Habibo.texteSecondaire,
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Journaux',
-                  style: TextStyle(
-                    color: Habibo.texte,
-                    fontSize: 36,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -1,
-                    height: 1.1,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            width: 44,
-            height: 44,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: Habibo.surface,
-              shape: BoxShape.circle,
-              border: Border.all(color: Habibo.bordure),
-            ),
-            child: initiales == null
-                ? const Icon(
-                    LucideIcons.user,
-                    size: 20,
-                    color: Habibo.texteSecondaire,
-                  )
-                : Text(
-                    initiales,
-                    style: const TextStyle(
-                      color: Habibo.texte,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _champRecherche() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: Habibo.marge),
-      child: TextField(
-        controller: _rechercheController,
-        onChanged: (valeur) => setState(() => _recherche = valeur),
-        textInputAction: TextInputAction.search,
-        style: const TextStyle(color: Habibo.texte, fontSize: 16),
-        decoration: InputDecoration(
-          hintText: 'Rechercher une référence',
-          hintStyle: const TextStyle(color: Habibo.texteDiscret),
-          prefixIcon: const Icon(
-            LucideIcons.search,
-            size: 20,
-            color: Habibo.texteSecondaire,
-          ),
-          suffixIcon: _recherche.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: 'Effacer',
-                  onPressed: () {
-                    _rechercheController.clear();
-                    setState(() => _recherche = '');
-                  },
-                  icon: const Icon(
-                    LucideIcons.x,
-                    size: 18,
-                    color: Habibo.texteSecondaire,
-                  ),
-                ),
-          filled: true,
-          fillColor: Habibo.neutreDoux,
-          contentPadding: const EdgeInsets.symmetric(vertical: 14),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide.none,
-          ),
-        ),
-      ),
-    );
+    return [GroupeJournaux(journaux: journaux, onOuvrir: _ouvrir)];
   }
 
   Widget _message(String texte, {Color couleur = Habibo.texteSecondaire}) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Habibo.marge, 48, Habibo.marge, 8),
+      padding: const EdgeInsets.fromLTRB(0, 40, 0, 8),
       child: Text(
         texte,
         textAlign: TextAlign.center,

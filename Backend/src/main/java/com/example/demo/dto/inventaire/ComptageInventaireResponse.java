@@ -1,5 +1,6 @@
 package com.example.demo.dto.inventaire;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 public record ComptageInventaireResponse(
@@ -11,5 +12,8 @@ public record ComptageInventaireResponse(
         Long emplacementId,
         String nomEmplacement,
         Integer quantiteComptee,
-        LocalDateTime dateComptage) {
+        Integer ecart,
+        LocalDateTime dateComptage,
+        LocalDate dlc,
+        LocalDate dlv) {
 }

@@ -2,14 +2,20 @@ package com.example.demo.repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.example.demo.entity.Article;
 import com.example.demo.entity.MouvementStock;
 import com.example.demo.projection.ActiviteEmplacementProjection;
+
+import jakarta.persistence.LockModeType;
+import com.example.demo.projection.PointMensuelProjection;
+import com.example.demo.projection.SynthesePeriodeProjection;
 
 public interface MouvementStockRepository extends JpaRepository<MouvementStock, Long> {
 
@@ -71,6 +77,45 @@ public interface MouvementStockRepository extends JpaRepository<MouvementStock, 
             @Param("debut") LocalDateTime debut,
             @Param("finExclue") LocalDateTime finExclue);
 
+    // Totaux de l'accueil sur [debut, finExclue[ : memes regles que l'ancien calcul du
+    // navigateur (type ENTREE ou SORTIE par son nom, pieces reelles, reserve comprise).
+    // Sans mouvement, les sommes valent 0 et il n'y a toujours qu'une seule ligne.
+    @Query(value = """
+            SELECT
+                CAST(COALESCE(SUM(CASE WHEN t.nom_type_mouvement = 'ENTREE'
+                                       THEN m.quantite_pieces_reelle ELSE 0 END), 0) AS SIGNED) AS entrees,
+                CAST(COALESCE(SUM(CASE WHEN t.nom_type_mouvement = 'SORTIE'
+                                       THEN m.quantite_pieces_reelle ELSE 0 END), 0) AS SIGNED) AS sorties,
+                COUNT(*) AS nombreMouvements
+            FROM t_mouvement_stock m
+            JOIN t_type_mouvement t ON t.id = m.type_mouvement_id
+            WHERE m.date_mouvement >= :debut
+              AND m.date_mouvement < :finExclue
+            """, nativeQuery = true)
+    SynthesePeriodeProjection synthesePeriode(
+            @Param("debut") LocalDateTime debut,
+            @Param("finExclue") LocalDateTime finExclue);
+
+    // Pieces entrees et sorties par mois sur [debut, finExclue[. Seuls les mois qui ont
+    // des mouvements sont renvoyes : le service complete les autres avec des zeros.
+    @Query(value = """
+            SELECT
+                MONTH(m.date_mouvement) AS mois,
+                CAST(SUM(CASE WHEN t.nom_type_mouvement = 'ENTREE'
+                              THEN m.quantite_pieces_reelle ELSE 0 END) AS SIGNED) AS entrees,
+                CAST(SUM(CASE WHEN t.nom_type_mouvement = 'SORTIE'
+                              THEN m.quantite_pieces_reelle ELSE 0 END) AS SIGNED) AS sorties
+            FROM t_mouvement_stock m
+            JOIN t_type_mouvement t ON t.id = m.type_mouvement_id
+            WHERE m.date_mouvement >= :debut
+              AND m.date_mouvement < :finExclue
+            GROUP BY MONTH(m.date_mouvement)
+            ORDER BY MONTH(m.date_mouvement)
+            """, nativeQuery = true)
+    List<PointMensuelProjection> sommesParMois(
+            @Param("debut") LocalDateTime debut,
+            @Param("finExclue") LocalDateTime finExclue);
+
     List<MouvementStock> findAllByTypeMouvementNomTypeMouvement(String nomTypeMouvement);
 
     boolean existsByDetailJournalId(Long detailJournalId);
@@ -126,4 +171,22 @@ public interface MouvementStockRepository extends JpaRepository<MouvementStock, 
     List<Article> findArticlesPresentsByEmplacementId(
             @Param("emplacementId") Long emplacementId);
 
+    // Rangement : les mouvements d'entree d'un journal qui vont sur un emplacement
+    // (la reserve n'a pas d'emplacement, il n'y a rien a poser), dans l'ordre de
+    // passage de l'entrepot : rack, etage, position dans l'etage.
+    @Query("""
+            select m from MouvementStock m
+            join m.emplacement e
+            join e.rack r
+            where m.detailJournal.journalMouvement.id = :journalId
+              and m.enReserve = false
+              and upper(m.typeMouvement.nomTypeMouvement) = 'ENTREE'
+            order by r.ordre, r.nomRack, e.numeroEtage, e.ordreDansEtage, e.nomEmplacement, m.id
+            """)
+    List<MouvementStock> trouverLignesRangement(@Param("journalId") Long journalId);
+
+    // Verrou : deux operateurs ne peuvent pas confirmer le meme rangement en meme temps.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from MouvementStock m where m.id = :id")
+    Optional<MouvementStock> findByIdForUpdate(@Param("id") Long id);
 }

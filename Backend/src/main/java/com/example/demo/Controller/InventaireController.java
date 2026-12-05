@@ -4,11 +4,18 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.demo.dto.inventaire.AjustementInventaireRequest;
+import com.example.demo.dto.inventaire.AjustementInventaireResponse;
 import com.example.demo.dto.inventaire.ControleInventaireResponse;
+import com.example.demo.service.AjustementInventaireService;
 import com.example.demo.service.InventaireService;
 import com.example.demo.service.RapportInventaireService;
 
@@ -17,10 +24,23 @@ import com.example.demo.service.RapportInventaireService;
 public class InventaireController {
     private final InventaireService inventaireService;
     private final RapportInventaireService rapportInventaireService;
+    private final AjustementInventaireService ajustementInventaireService;
 
-    public InventaireController(InventaireService inventaireService, RapportInventaireService rapportInventaireService) {
+    public InventaireController(InventaireService inventaireService, RapportInventaireService rapportInventaireService,
+            AjustementInventaireService ajustementInventaireService) {
         this.inventaireService = inventaireService;
         this.rapportInventaireService = rapportInventaireService;
+        this.ajustementInventaireService = ajustementInventaireService;
+    }
+
+    // Reajuste le stock d'apres les ecarts d'un inventaire valide, puis le cloture.
+    // POST : reserve a l'administrateur (SecurityConfig).
+    @PostMapping("/{id}/ajuster")
+    public AjustementInventaireResponse ajuster(
+            @PathVariable Long id,
+            @RequestBody(required = false) AjustementInventaireRequest request,
+            @AuthenticationPrincipal Jwt jwt) {
+        return ajustementInventaireService.ajuster(id, request, jwt.getSubject());
     }
 
     @GetMapping("/{id}")

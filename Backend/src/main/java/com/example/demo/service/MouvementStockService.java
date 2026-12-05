@@ -104,6 +104,9 @@ import com.example.demo.dto.stock.AffectationStockRequest;
 import com.example.demo.dto.stock.CreerMouvementsStockRequest;
 import com.example.demo.dto.picking.LignePickingResponse;
 import com.example.demo.dto.stock.MouvementStockResponse;
+import com.example.demo.dto.stock.PeriodeSynthese;
+import com.example.demo.dto.stock.PointMensuelResponse;
+import com.example.demo.dto.stock.SyntheseMouvementsResponse;
 import com.example.demo.entity.Article;
 import com.example.demo.entity.ArticleConditionnement;
 import com.example.demo.entity.DetailJournal;
@@ -119,6 +122,8 @@ import com.example.demo.entity.StatutLignePickingCode;
 import com.example.demo.entity.StatutPickingCode;
 import com.example.demo.entity.TypeMouvementStock;
 import com.example.demo.entity.User;
+import com.example.demo.projection.PointMensuelProjection;
+import com.example.demo.projection.SynthesePeriodeProjection;
 import com.example.demo.repository.DetailJournalRepository;
 import com.example.demo.repository.EmplacementRepository;
 import com.example.demo.repository.JournalMouvementRepository;
@@ -149,6 +154,7 @@ public class MouvementStockService {
     private final TypeMouvementStockRepository typeMouvementStockRepository;
 
     private static final String STATUT_VALIDE_JOURNAL = "VALIDE";
+    private static final String STATUT_MODIFIE_JOURNAL = "MODIFIE";
     private static final String STATUT_AFFECTE = "AFFECTEE";
     private static final String TYPE_MOUVEMENT_ENTREE = "ENTREE";
 
@@ -177,80 +183,21 @@ public class MouvementStockService {
         this.journalStatutService = journalStatutService;
     }
 
-    @Transactional
-    public List<MouvementStockResponse> creerEntreeStock(Long journalId, CreerMouvementsStockRequest request,
-            String matricule) {
 
-        if (request == null || request.affectations() == null || request.affectations().isEmpty()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "La liste des affectations fournie est vide");
-        }
-
-        List<AffectationStockRequest> listeDesAffectations = request.affectations();
-        // verifier si le journal existe
-
-        JournalMouvement journalMouvement = journalMouvementRepository.findById(journalId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Journal introuvable"));
-        // vérifier si le statut du journal est déjà valide
-        if (!journalMouvement.getStatut().getNom().equals(STATUT_VALIDE_JOURNAL)) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Le statut du journal n'est pas encore VALIDE");
-        }
-
-        // Recuperer l'utilisateur qui valide l'entree depuis le matricule du JWT.
-        User utilisateur = userRepository.findByMatricule(matricule)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.UNAUTHORIZED,
-                        "Utilisateur authentifie introuvable"));
-
-        // Rechercher le type par son nom et non avec un identifiant fixe.
-        TypeMouvementStock typeMouvementEntree = typeMouvementStockRepository
-                .findByNomTypeMouvement(TYPE_MOUVEMENT_ENTREE)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.INTERNAL_SERVER_ERROR,
-                        "Le type de mouvement ENTREE n'est pas configure"));
-
-        // regroupement liste affectation
-        Map<Long, Integer> affectation = new LinkedHashMap<>();
-        for (AffectationStockRequest affectationStockRequest : listeDesAffectations) {
-            // Verifier les champs obligatoires de chaque ligne du JSON.
-            if (affectationStockRequest == null
-                    || affectationStockRequest.detailJournalId() == null
-                    || affectationStockRequest.emplacementId() == null
-                    || affectationStockRequest.nombreConditionnements() == null
-                    || affectationStockRequest.nombreConditionnements() <= 0) {
+    public void checkPiecesRestantes(Map<Long,Integer>piecesRestantesParDetail){
+        for (Map.Entry<Long, Integer> entree : piecesRestantesParDetail.entrySet()) {
+            if (entree.getValue() != 0) {
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
-                        "Une affectation est incomplete ou possede une quantite invalide");
+                        "Toutes les pieces du detail " + entree.getKey()
+                                + " n'ont pas ete reparties");
             }
-
-            Integer quantite = affectationStockRequest.nombreConditionnements();
-            DetailJournal detailJournal = detailJournalRepository.findById(affectationStockRequest.detailJournalId())
-                    .orElseThrow(() -> new ResponseStatusException(
-                            HttpStatus.NOT_FOUND,
-                            "Detail journal introuvable : " + affectationStockRequest.detailJournalId()));
-            if (detailJournal.getJournalMouvement() == null
-                    || !journalMouvement.getId().equals(detailJournal.getJournalMouvement().getId())) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Le detail journal " + detailJournal.getId()
-                                + " n'appartient pas au journal " + journalId);
-            }
-            // regarder si l'id est déjà là si oui on ajoute la quantité si non on insère
-            if (!affectation.containsKey(affectationStockRequest.detailJournalId())) {
-                affectation.put(affectationStockRequest.detailJournalId(), quantite);
-            } else {
-                Integer ancienneQuantite = affectation.get(affectationStockRequest.detailJournalId());
-                affectation.put(affectationStockRequest.detailJournalId(), ancienneQuantite + quantite);
-            }
-
         }
-        // verifier si la quantité du detail == quantité affectés
-        for (Map.Entry<Long, Integer> entree : affectation.entrySet()) {
+    }
+
+    public Map<Long, Integer> verifierSiQuantiteAffecteeVrai(Map<Long, Integer> affectations) {
+
+        for (Map.Entry<Long, Integer> entree : affectations.entrySet()) {
             Long detailJournalId = entree.getKey();
             Integer quantiteAffectee = entree.getValue();
 
@@ -269,6 +216,100 @@ public class MouvementStockService {
             // rechercher le DetailJournal
             // comparer quantiteAffectee avec getQuantiteConditionnement()
         }
+        return affectations;
+    }
+
+    public Map<Long, Integer> regrouperAffectations(
+            List<AffectationStockRequest> lignes,
+            JournalMouvement journalMouvement) {
+
+        Map<Long, Integer> regroupees = new LinkedHashMap<>();
+
+        for (AffectationStockRequest ligne : lignes) {
+            if (ligne == null
+                    || ligne.detailJournalId() == null
+                    || ligne.emplacementId() == null
+                    || ligne.nombreConditionnements() == null
+                    || ligne.nombreConditionnements() <= 0) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Une affectation est incomplete ou possede une quantite invalide");
+            }
+
+            DetailJournal detailJournal = detailJournalRepository.findById(ligne.detailJournalId())
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.NOT_FOUND,
+                            "Detail journal introuvable : " + ligne.detailJournalId()));
+
+            if (detailJournal.getJournalMouvement() == null
+                    || !journalMouvement.getId().equals(detailJournal.getJournalMouvement().getId())) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Le detail journal " + detailJournal.getId()
+                                + " n'appartient pas au journal " + journalMouvement.getId());
+            }
+
+            // Si le detail est deja la, on additionne ; sinon on l'ajoute.
+            regroupees.merge(ligne.detailJournalId(), ligne.nombreConditionnements(), Integer::sum);
+        }
+
+        return regroupees;
+    }
+
+    @Transactional
+    public List<MouvementStockResponse> creerEntreeStock(Long journalId, CreerMouvementsStockRequest request,
+            String matricule) {
+
+        if (request == null || request.affectations() == null || request.affectations().isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "La liste des affectations fournie est vide");
+        }
+
+        List<AffectationStockRequest> listeDesAffectations = request.affectations();
+        // verifier si le journal existe
+
+        // Verrous : le journal d'abord, puis les emplacements par identifiant
+        // croissant.
+        // Ils doivent venir AVANT toute autre lecture : MySQL (REPEATABLE READ) fige sa
+        // vue de la base a la premiere lecture simple ; lues apres les verrous, les
+        // quantites en stock incluent les mouvements deja valides par un autre admin.
+        // - meme journal : la 2e requete attend, voit AFFECTEE et est refusee (409) ;
+        // - meme emplacement : la capacite est relue une fois l'autre affectation
+        // validee.
+        // L'ordre croissant evite que deux requetes s'attendent l'une l'autre.
+        JournalMouvement journalMouvement = journalMouvementRepository.findByIdForUpdate(journalId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Journal introuvable"));
+        // Affectable si VALIDE, ou MODIFIE (ecart signale au controle : on range
+        // quand meme ce qui est reellement arrive).
+        String statutJournal = journalMouvement.getStatut().getNom();
+        if (!statutJournal.equals(STATUT_VALIDE_JOURNAL) && !statutJournal.equals(STATUT_MODIFIE_JOURNAL)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Le journal doit être VALIDE ou MODIFIE pour être affecté (statut actuel : "
+                            + statutJournal + ")");
+        }
+        verrouillerEmplacements(listeDesAffectations);
+
+        // Recuperer l'utilisateur qui valide l'entree depuis le matricule du JWT.
+        User utilisateur = userRepository.findByMatricule(matricule)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Utilisateur authentifie introuvable"));
+
+        // Rechercher le type par son nom et non avec un identifiant fixe.
+        TypeMouvementStock typeMouvementEntree = typeMouvementStockRepository
+                .findByNomTypeMouvement(TYPE_MOUVEMENT_ENTREE)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        "Le type de mouvement ENTREE n'est pas configure"));
+
+        // regroupement liste affectation
+        Map<Long, Integer> affectation = new LinkedHashMap<>();
+        affectation = regrouperAffectations(listeDesAffectations, journalMouvement);
+        affectation = verifierSiQuantiteAffecteeVrai(affectation);
 
         // Verifier qu'aucun detail du journal n'a ete oublie dans le JSON et
         // qu'aucune entree n'a deja ete creee pour ce detail.
@@ -422,15 +463,7 @@ public class MouvementStockService {
         }
 
         // Verifier que la quantite reelle de chaque detail a ete entierement repartie.
-        for (Map.Entry<Long, Integer> entree : piecesRestantesParDetail.entrySet()) {
-            if (entree.getValue() != 0) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Toutes les pieces du detail " + entree.getKey()
-                                + " n'ont pas ete reparties");
-            }
-        }
-
+        checkPiecesRestantes(piecesRestantesParDetail);
         journalStatutService.changerStatut(journalMouvement, StatutJournalMouvementCode.AFFECTEE, utilisateur);
         // Un seul enregistrement pour tous les mouvements. La transaction annule tout
         // si l'une des insertions echoue.
@@ -438,6 +471,21 @@ public class MouvementStockService {
                 .stream()
                 .map(this::versResponse)
                 .toList();
+    }
+
+    // Verrouille les emplacements vises, toujours dans le meme ordre (identifiant
+    // croissant). Les lignes sans emplacement sont refusees plus loin, avec leur
+    // message.
+    private void verrouillerEmplacements(List<AffectationStockRequest> affectations) {
+        affectations.stream()
+                .filter(affectation -> affectation != null && affectation.emplacementId() != null)
+                .map(AffectationStockRequest::emplacementId)
+                .distinct()
+                .sorted()
+                .forEach(emplacementId -> emplacementRepository.findByIdForUpdate(emplacementId)
+                        .orElseThrow(() -> new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Emplacement introuvable : " + emplacementId)));
     }
 
     // Duree maximale de la periode demandee : la liste contient un mouvement par
@@ -480,6 +528,61 @@ public class MouvementStockService {
                         ligne.getJournalReference(),
                         ligne.getMatricule()))
                 .toList();
+    }
+
+    // Duree maximale d'une synthese : un an (bissextile compris).
+    private static final long SYNTHESE_MAX_JOURS = 366;
+
+    // Totaux de l'accueil : la periode [debut, fin[ (fin exclue) et la periode
+    // precedente
+    // de meme duree, qui se termine au debut de la premiere. Les additions sont
+    // faites
+    // par la base : le navigateur ne telecharge plus la liste des mouvements.
+    public SyntheseMouvementsResponse synthese(LocalDate debut, LocalDate fin) {
+        if (!fin.isAfter(debut)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "La date de fin doit etre posterieure a la date de debut");
+        }
+
+        long jours = java.time.temporal.ChronoUnit.DAYS.between(debut, fin);
+        if (jours > SYNTHESE_MAX_JOURS) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "La periode ne peut pas depasser " + SYNTHESE_MAX_JOURS + " jours");
+        }
+
+        LocalDate debutPrecedente = debut.minusDays(jours);
+        return new SyntheseMouvementsResponse(
+                versPeriode(mouvementStockRepository.synthesePeriode(debut.atStartOfDay(), fin.atStartOfDay())),
+                versPeriode(mouvementStockRepository.synthesePeriode(
+                        debutPrecedente.atStartOfDay(), debut.atStartOfDay())));
+    }
+
+    private PeriodeSynthese versPeriode(SynthesePeriodeProjection totaux) {
+        return new PeriodeSynthese(totaux.getEntrees(), totaux.getSorties(), totaux.getNombreMouvements());
+    }
+
+    // Pieces entrees et sorties des 12 mois d'une annee (les mois sans mouvement
+    // sont a 0).
+    public List<PointMensuelResponse> serieMensuelle(int annee) {
+        if (annee < 2000 || annee > 2100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Annee invalide : " + annee);
+        }
+
+        Map<Integer, PointMensuelResponse> parMois = new HashMap<>();
+        for (PointMensuelProjection point : mouvementStockRepository.sommesParMois(
+                LocalDate.of(annee, 1, 1).atStartOfDay(),
+                LocalDate.of(annee + 1, 1, 1).atStartOfDay())) {
+            parMois.put(point.getMois(),
+                    new PointMensuelResponse(point.getMois(), point.getEntrees(), point.getSorties()));
+        }
+
+        List<PointMensuelResponse> serie = new ArrayList<>();
+        for (int mois = 1; mois <= 12; mois++) {
+            serie.add(parMois.getOrDefault(mois, new PointMensuelResponse(mois, 0L, 0L)));
+        }
+        return serie;
     }
 
     // Consultation de tous les mouvements existants.

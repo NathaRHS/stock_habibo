@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>User flow inventaire</title>
+<style>
+  body { margin: 0; padding: 24px 16px; font-family: Arial, Helvetica, sans-serif; background: #eef0f2; }
+  .actions { max-width: 800px; margin: 0 auto 12px; display: flex; gap: 8px; }
+  button { padding: 8px 16px; font: inherit; font-size: 13px; border: 1px solid #c5cbd1; border-radius: 6px; background: #fff; cursor: pointer; }
+  .feuille { max-width: 800px; margin: 0 auto; background: #fff; }
+  svg { display: block; width: 100%; height: auto; }
+</style>
+</head>
+<body>
+
+<div class="actions">
+  <button id="svg">Télécharger en SVG</button>
+  <button id="png">Télécharger en PNG</button>
+</div>
+
+<div class="feuille">
+<svg id="flux" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 730" width="740" height="730" font-family="Arial, Helvetica, sans-serif" font-size="15" fill="#1c1c1c">
+  <rect width="740" height="730" fill="#ffffff"/>
+  <text x="15" y="28" font-size="18" font-weight="bold">Pour l’opérateur</text>
+
+  <g transform="translate(-40 0)">
+    <!-- Liaisons -->
+    <g fill="none" stroke="#5f6368" stroke-width="1.4">
+      <path d="M330 84V117"/>
+      <path d="M330 296V332"/>
+      <path d="M330 388V424"/>
+      <path d="M330 468V504"/>
+      <path d="M330 628V664"/>
+      <path d="M450 446H575V504"/>
+      <path d="M190 692H120V446H210"/>
+    </g>
+    <g fill="#5f6368">
+      <path d="M330 117l-4.500-8h9z"/>
+      <path d="M330 332l-4.500-8h9z"/>
+      <path d="M330 424l-4.500-8h9z"/>
+      <path d="M330 504l-4.500-8h9z"/>
+      <path d="M330 664l-4.500-8h9z"/>
+      <path d="M575 504l-4.500-8h9z"/>
+      <path d="M210 446l-8-4.500v9z"/>
+    </g>
+
+    <!-- Choix de l'emplacement et retour aux journaux -->
+    <g fill="none" stroke="#5b2fc4" stroke-width="1.4">
+      <path d="M330 548V584"/>
+      <path d="M660 526H700V274H450"/>
+    </g>
+    <g fill="#5b2fc4">
+      <path d="M330 584l-4.500-8h9z"/>
+      <path d="M450 274l8-4.500v9z"/>
+    </g>
+
+    <!-- Connexion refusée -->
+    <g fill="none" stroke="#c4321a" stroke-width="1.4">
+      <path d="M415 165H495"/>
+      <path d="M575 143V62H450"/>
+    </g>
+    <g fill="#c4321a">
+      <path d="M495 165l-8-4.500v9z"/>
+      <path d="M450 62l8-4.500v9z"/>
+    </g>
+    <text x="455" y="157" text-anchor="middle" font-size="13" font-weight="bold">Non</text>
+
+    <!-- Connexion validée -->
+    <path d="M330 213V252" fill="none" stroke="#c98f00" stroke-width="1.4"/>
+    <path d="M330 252l-4.500-8h9z" fill="#c98f00"/>
+    <text x="340" y="236" font-size="13" font-weight="bold">Oui</text>
+
+    <!-- Blocs -->
+    <g fill="#ffffff" stroke="#5f6368" stroke-width="1.3">
+      <rect x="210" y="40" width="240" height="44" rx="3"/>
+      <rect x="210" y="252" width="240" height="44" rx="3"/>
+      <rect x="210" y="424" width="240" height="44" rx="3"/>
+      <rect x="190" y="584" width="280" height="44" rx="3"/>
+      <rect x="190" y="664" width="280" height="56" rx="3"/>
+    </g>
+    <path d="M330 117L415 165L330 213L245 165Z" fill="#ffc943" stroke="#c98f00" stroke-width="1.3"/>
+    <rect x="495" y="143" width="160" height="44" rx="3" fill="#f24822" stroke="#c4321a" stroke-width="1.3"/>
+    <rect x="210" y="332" width="240" height="56" rx="3" fill="#66d575" stroke="#2f9e44" stroke-width="1.3"/>
+    <g fill="#874fff" stroke="#5b2fc4" stroke-width="1.3">
+      <rect x="190" y="504" width="280" height="44" rx="22"/>
+      <rect x="490" y="504" width="170" height="44" rx="22"/>
+    </g>
+
+    <g text-anchor="middle">
+      <text x="330" y="67">Connexion</text>
+      <text x="330" y="161">Connexion</text>
+      <text x="330" y="181">validée ?</text>
+      <text x="575" y="170" fill="#ffffff" font-size="14">Erreur de connexion</text>
+      <text x="330" y="279">Liste des journaux en cours</text>
+      <text x="330" y="355">Sélection du bon</text>
+      <text x="330" y="375">journal d’inventaire</text>
+      <text x="330" y="451">Page liste des emplacements</text>
+      <text x="330" y="531" fill="#ffffff">Choix de l’emplacement à scanner</text>
+      <text x="575" y="531" fill="#ffffff" font-size="14">J’ai terminé ma partie</text>
+      <text x="330" y="611">Scan du code-barres du produit</text>
+      <text x="330" y="687">Saisie du lot (DLC, DLV)</text>
+      <text x="330" y="707">et de la quantité comptée</text>
+    </g>
+  </g>
+</svg>
+</div>
+
+<script>
+const dessin = document.getElementById("flux");
+const source = () => new XMLSerializer().serializeToString(dessin);
+function enregistrer(blob, nom) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = nom;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+document.getElementById("svg").onclick = () =>
+  enregistrer(new Blob([source()], { type: "image/svg+xml;charset=utf-8" }), "userflow-inventaire.svg");
+document.getElementById("png").onclick = () => {
+  const image = new Image();
+  image.onload = () => {
+    const toile = document.createElement("canvas");
+    toile.width = 740 * 4;
+    toile.height = 730 * 4;
+    toile.getContext("2d").drawImage(image, 0, 0, toile.width, toile.height);
+    toile.toBlob(b => enregistrer(b, "userflow-inventaire.png"), "image/png");
+  };
+  image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(source());
+};
+</script>
+</body>
+</html>

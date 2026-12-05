@@ -4,8 +4,8 @@ package com.example.demo.entity;
  * Liste fermee des actions enregistrees dans le journal des utilisateurs.
  * Le libelle est la fin de la phrase affichee : "STG-001 a valide un journal".
  *
- * Toute valeur ajoutee ici doit aussi l'etre dans le CHECK de t_journal_user
- * (Backend/tables/journal_user.sql).
+ * La colonne t_journal_user.type est un ENUM MySQL : une valeur ajoutee ici y est
+ * reportee au demarrage par config/InitialiseurTypesEvenement.
  */
 public enum TypeEvenementUser {
 
@@ -14,6 +14,7 @@ public enum TypeEvenementUser {
     CONNEXION_ECHOUEE("a échoué à se connecter"),
     DECONNEXION("s'est déconnecté"),
     COMPTE_CREE("a créé un compte"),
+    MOT_DE_PASSE_REINITIALISE("a réinitialisé un mot de passe"),
     PHOTO_UTILISATEUR_CHANGEE("a changé une photo de profil"),
 
     // Articles
@@ -30,6 +31,8 @@ public enum TypeEvenementUser {
     MODIFICATION_DEMANDEE("a demandé une modification"),
     ENTREE_STOCK_VALIDEE("a affecté une entrée en stock"),
     SORTIE_CONFIRMEE("a confirmé une sortie"),
+    STOCK_REAJUSTE("a réajusté le stock après un inventaire"),
+    PRODUIT_RANGE("a posé un produit sur son emplacement"),
 
     // Travail de terrain
     PARTICIPATION_DEBUTEE("a commencé une tâche"),

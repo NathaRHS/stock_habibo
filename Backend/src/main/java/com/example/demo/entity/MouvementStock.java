@@ -45,6 +45,15 @@ public class MouvementStock {
     @JoinColumn(name = "detail_journal_id", nullable = false)
     private DetailJournal detailJournal;
 
+    // Rangement physique d'une entree affectee : vide tant que l'operateur n'a pas
+    // confirme depuis son telephone que la marchandise est posee sur l'emplacement.
+    @Column(name = "date_rangement")
+    private LocalDateTime dateRangement;
+
+    @ManyToOne
+    @JoinColumn(name = "rangeur_id")
+    private User rangeur;
+
     public MouvementStock() {
     }
 
@@ -151,4 +160,21 @@ public class MouvementStock {
         this.detailJournal = detailJournal;
     }
 
+    public LocalDateTime getDateRangement() {
+        return dateRangement;
+    }
+
+    public User getRangeur() {
+        return rangeur;
+    }
+
+    public boolean estRange() {
+        return dateRangement != null;
+    }
+
+    /** L'operateur confirme que la marchandise est posee sur l'emplacement. */
+    public void marquerRange(User rangeur, LocalDateTime date) {
+        this.rangeur = rangeur;
+        this.dateRangement = date;
+    }
 }

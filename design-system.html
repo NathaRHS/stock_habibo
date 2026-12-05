@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design system</title>
+<style>
+  /* Valeurs reprises de web-react-js/src/index.css et des écrans new-pages. */
+  :root {
+    --primary: #01498e;
+    --primary-hover: #003d78;
+    --primary-soft: #eaf2fa;
+    --secondary: #415364;
+    --secondary-soft: #eef1f3;
+    --background: #f7f8fa;
+    --surface: #ffffff;
+    --border: #dfe4e8;
+    --text: #18212a;
+    --text-secondary: #667482;
+    --text-muted: #98a2ab;
+    --success: #1f9d62;
+    --danger: #d64545;
+    --danger-soft: #fbecec;
+    --warning: #d99016;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Helvetica, Arial, sans-serif; color: var(--text); background: #fff; }
+  button, input, select { font: inherit; }
+
+  main {
+    display: grid;
+    grid-template-columns: 200px 1fr;
+    gap: 48px 60px;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 48px 24px 64px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .large { grid-column: 1 / -1; }
+
+  h2 { font-size: 14px; margin-bottom: 16px; }
+  h3 { font-size: 11px; font-weight: 600; margin: 18px 0 10px; }
+  .legende { display: block; margin-bottom: 5px; font-size: 9px; color: var(--text-muted); }
+
+  /* Typographie */
+  .aa { font-size: 76px; line-height: 1; margin-top: 18px; }
+
+  /* Couleurs */
+  .couleur { margin-bottom: 10px; }
+  .paire { display: flex; height: 40px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; }
+  .pastille { flex: 1; display: flex; align-items: flex-end; justify-content: flex-end; padding: 5px 8px; font-size: 11px; }
+  .clair { color: #fff; }
+
+  /* Boutons */
+  .etats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 24px; align-items: center; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 38px; width: 100%; max-width: 150px; padding: 0 22px;
+    border: 1px solid transparent; border-radius: 999px;
+    font-size: 13px; font-weight: 500;
+  }
+  .primaire { color: #fff; background: var(--primary); }
+  .primaire.survol { background: var(--primary-hover); }
+  .secondaire { color: var(--primary); background: var(--primary-soft); }
+  .secondaire.survol { background: #d9e8f6; }
+  .secondaire.inactif { color: var(--text-muted); }
+  .contour { color: var(--primary); background: var(--surface); border-color: var(--border); border-radius: 8px; height: 36px; }
+  .contour.survol { background: var(--primary-soft); }
+  .contour.inactif { color: var(--text-muted); }
+  .absent { font-size: 12px; color: var(--text-muted); text-align: center; max-width: 150px; }
+
+  .ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+  .icone { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; }
+  .icone svg { width: 17px; height: 17px; }
+  svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  .taille { width: auto; max-width: none; color: #fff; background: var(--primary); }
+
+  /* Champs */
+  .trois { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; align-items: end; }
+  .champ {
+    display: flex; align-items: center; justify-content: space-between;
+    height: 36px; padding: 0 12px;
+    border: 1px solid var(--border); border-radius: 8px;
+    font-size: 13px; color: var(--text-muted); background: var(--surface);
+  }
+  .champ svg { width: 14px; height: 14px; }
+  .champ.actif { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+  .erreur { display: flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 8px; font-size: 13px; color: var(--danger); background: var(--danger-soft); }
+
+  /* Statuts, onglets, pagination */
+  .statut { display: inline-block; min-width: 82px; padding: 4px 12px; border: 1px solid; border-radius: 4px; font-size: 12px; text-align: center; }
+  .flux { display: inline-block; min-width: 72px; padding: 4px 12px; border-radius: 3px; font-size: 12px; font-weight: 500; text-align: center; color: #fff; }
+  .onglets { display: inline-flex; padding: 3px; background: var(--secondary-soft); border-radius: 8px; }
+  .onglets span { display: flex; align-items: center; height: 28px; padding: 0 12px; font-size: 12px; color: var(--text-secondary); border-radius: 6px; }
+  .onglets .choisi { color: var(--text); background: var(--surface); box-shadow: 0 1px 2px rgba(16,24,40,.08); font-weight: 500; }
+  .pages { display: flex; gap: 6px; }
+  .pages span { display: grid; place-items: center; width: 30px; height: 30px; font-size: 12px; background: var(--secondary-soft); border-radius: 6px; }
+  .pages .choisi { color: #fff; background: var(--primary); }
+
+  @media (max-width: 700px) {
+    main { grid-template-columns: 1fr; }
+    .trois { grid-template-columns: 1fr; }
+    .etats { gap: 10px; }
+    .btn:not(.taille) { padding: 0 8px; }
+  }
+  @media print { main { padding: 0; } }
+</style>
+</head>
+<body>
+<main>
+
+  <section>
+    <h2>Typographie</h2>
+    <span class="legende">Helvetica (repli : Arial)<br>Interface web</span>
+    <div class="aa">Aa</div>
+
+    <h2 style="margin-top:28px">Couleurs</h2>
+
+    <div class="couleur">
+      <span class="legende">Principale &amp; survol</span>
+      <div class="paire">
+        <div class="pastille clair" style="background:#01498e">#01498e</div>
+        <div class="pastille clair" style="background:#003d78">#003d78</div>
+      </div>
+    </div>
+    <div class="couleur">
+      <span class="legende">Fond &amp; surface</span>
+      <div class="paire">
+        <div class="pastille" style="background:#f7f8fa">#f7f8fa</div>
+        <div class="pastille" style="background:#ffffff">#ffffff</div>
+      </div>
+    </div>
+    <div class="couleur">
+      <span class="legende">Bleu doux &amp; bordure</span>
+      <div class="paire">
+        <div class="pastille" style="background:#eaf2fa">#eaf2fa</div>
+        <div class="pastille" style="background:#dfe4e8">#dfe4e8</div>
+      </div>
+    </div>
+    <div class="couleur">
+      <span class="legende">Gris secondaire &amp; fond gris<br>Menu, boutons contour, libellés</span>
+      <div class="paire">
+        <div class="pastille clair" style="background:#415364">#415364</div>
+        <div class="pastille" style="background:#eef1f3">#eef1f3</div>
+      </div>
+    </div>
+    <div class="couleur">
+      <span class="legende">Texte principal &amp; secondaire</span>
+      <div class="paire">
+        <div class="pastille clair" style="background:#18212a">#18212a</div>
+        <div class="pastille clair" style="background:#667482">#667482</div>
+      </div>
+    </div>
+    <div class="couleur">
+      <span class="legende">Destructive</span>
+      <div class="paire"><div class="pastille clair" style="background:#d64545">#d64545</div></div>
+    </div>
+    <div class="couleur">
+      <span class="legende">Succès</span>
+      <div class="paire"><div class="pastille clair" style="background:#1f9d62">#1f9d62</div></div>
+    </div>
+    <div class="couleur">
+      <span class="legende">Avertissement</span>
+      <div class="paire"><div class="pastille" style="background:#d99016">#d99016</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Boutons</h2>
+    <h3>Variantes</h3>
+    <div class="etats">
+      <span class="legende">Par défaut</span>
+      <span class="legende">Survol</span>
+      <span class="legende">Désactivé</span>
+
+      <span class="btn primaire">Bouton</span>
+      <span class="btn primaire survol">Bouton</span>
+      <span class="absent">—</span>
+
+      <span class="btn secondaire">Bouton</span>
+      <span class="btn secondaire survol">Bouton</span>
+      <span class="btn secondaire inactif">Bouton</span>
+
+      <span class="btn contour">Bouton</span>
+      <span class="btn contour survol">Bouton</span>
+      <span class="btn contour inactif">Bouton</span>
+    </div>
+
+    <h3>Icônes</h3>
+    <div class="ligne">
+      <span class="btn primaire" style="width:auto">
+        <svg width="14" height="14" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        Bouton
+      </span>
+      <span class="icone" style="color:#01498e;background:#eaf2fa" title="Modifier">
+        <svg viewBox="0 0 24 24"><path d="M12 20h9M16.500 3.500a2.100 2.100 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+      </span>
+      <span class="icone" style="color:#d64545;background:#fbecec" title="Supprimer">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
+      </span>
+    </div>
+
+    <h3>Taille</h3>
+    <span class="legende">sm — 30 px (pagination)</span>
+    <span class="btn taille" style="height:30px;border-radius:6px;font-size:12px;width:90px">Bouton</span>
+    <span class="legende" style="margin-top:10px">md — 36 px (filtres)</span>
+    <span class="btn taille" style="height:36px;border-radius:8px;width:130px">Bouton</span>
+    <span class="legende" style="margin-top:10px">lg — 38 px (action principale)</span>
+    <span class="btn taille" style="height:38px;width:190px">Bouton</span>
+  </section>
+
+  <section class="large">
+    <h2>Champ de saisie</h2>
+    <div class="trois">
+      <div><span class="legende">Base</span><div class="champ">Rechercher…</div></div>
+      <div><span class="legende">Actif</span><div class="champ actif">Rechercher…</div></div>
+      <div><span class="legende">Message d'erreur</span><div class="erreur">Une erreur est survenue.</div></div>
+    </div>
+  </section>
+
+  <section class="large trois" style="align-items:start">
+    <div>
+      <h2>Liste déroulante</h2>
+      <div class="champ" style="color:#667482">Sélectionner
+        <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+      </div>
+    </div>
+    <div>
+      <h2>Onglets</h2>
+      <div class="onglets"><span class="choisi">Onglet 1</span><span>Onglet 2</span><span>Onglet 3</span></div>
+    </div>
+    <div>
+      <h2>Pagination</h2>
+      <div class="pages"><span>‹</span><span class="choisi">1</span><span>2</span><span>3</span><span>›</span></div>
+    </div>
+  </section>
+
+  <section class="large">
+    <h2>Statuts et types de flux</h2>
+    <span class="legende">Statut</span>
+    <div class="ligne">
+      <span class="statut" style="color:#0b7a58;background:#d6f5ea;border-color:#19a37a">Vert</span>
+      <span class="statut" style="color:#1b4f8f;background:#e3eefb;border-color:#5b8fd0">Bleu</span>
+      <span class="statut" style="color:#9a5f12;background:#fff1d6;border-color:#d99016">Orange</span>
+      <span class="statut" style="color:#3c3f45;background:#e7e8ea;border-color:#9a9da3">Gris</span>
+      <span class="statut" style="color:#fff;background:#4b5563;border-color:#4b5563">Sombre</span>
+    </div>
+    <span class="legende" style="margin-top:14px">Type de flux</span>
+    <div class="ligne">
+      <span class="flux" style="background:#0a8a63">Entrée</span>
+      <span class="flux" style="background:#d90000">Sortie</span>
+      <span class="flux" style="background:#01498e">Inventaire</span>
+    </div>
+  </section>
+
+</main>
+</body>
+</html>

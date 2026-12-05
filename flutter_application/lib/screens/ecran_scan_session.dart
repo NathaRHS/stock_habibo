@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_application/models/comptage_inventaire.dart';
 import 'package:flutter_application/models/detail_journal.dart';
 import 'package:flutter_application/screens/ecran_scanner_code_barres.dart';
 import 'package:flutter_application/services/scan_service.dart';
 import 'package:flutter_application/theme/habibo.dart';
-import 'package:flutter_application/widgets/en_tete_page.dart';
+import 'package:flutter_application/widgets/barre_navigation.dart';
+import 'package:flutter_application/widgets/formulaire_scan.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class EcranScanSession extends StatefulWidget {
@@ -59,6 +61,9 @@ class _EcranScanSessionState extends State<EcranScanSession> {
   bool _boiteIncomplete = false;
   DetailJournal? _dernierDetail;
 
+  // Lots présents dans l'emplacement (inventaire uniquement).
+  List<LotEmplacement> _lots = [];
+
   // Produits du journal (réception uniquement).
   List<DetailJournal> _details = [];
   bool _chargementDetails = false;
@@ -75,7 +80,31 @@ class _EcranScanSessionState extends State<EcranScanSession> {
       accessToken: widget.accessToken,
     );
     if (!_estInventaire) _chargerDetails();
+    if (_estInventaire && widget.emplacementId != null) _chargerLots();
   }
+
+  /// Sans réponse du serveur, l'opérateur tape simplement les dates.
+  Future<void> _chargerLots() async {
+    try {
+      final lots = await _scanService.chargerLotsEmplacement(
+        widget.emplacementId!,
+      );
+      if (mounted) setState(() => _lots = lots);
+    } catch (_) {
+      // La liste n'est qu'une aide : on ne bloque pas le comptage.
+    }
+  }
+
+  void _choisirLot(LotEmplacement lot) {
+    setState(() {
+      _dlc = lot.dlc;
+      _dlv = lot.dlv;
+      _erreurDates = null;
+    });
+  }
+
+  bool _memeJour(DateTime? a, DateTime b) =>
+      a != null && a.year == b.year && a.month == b.month && a.day == b.day;
 
   @override
   void dispose() {
@@ -143,28 +172,18 @@ class _EcranScanSessionState extends State<EcranScanSession> {
     });
   }
 
-  void _changerQuantite(int ecart) {
-    final actuelle = int.tryParse(_quantiteController.text.trim()) ?? 0;
-    final nouvelle = actuelle + ecart < 1 ? 1 : actuelle + ecart;
-    setState(() {
-      _quantiteController.text = '$nouvelle';
-      _erreurQuantite = null;
-    });
-  }
-
   bool _valider() {
     final quantite = int.tryParse(_quantiteController.text.trim());
     final pieces = int.tryParse(_piecesController.text.trim());
     final erreurPieces = _boiteIncomplete && (pieces == null || pieces <= 0)
         ? 'Indiquez le nombre de pièces de la boîte incomplète.'
         : null;
+    // Réception comme inventaire : le lot (DLC + DLV) est obligatoire.
     String? erreurDates;
-    if (!_estInventaire) {
-      if (_dlv == null || _dlc == null) {
-        erreurDates = 'Renseignez la DLV et la DLC.';
-      } else if (_dlv!.isAfter(_dlc!)) {
-        erreurDates = 'La DLV ne peut pas dépasser la DLC.';
-      }
+    if (_dlv == null || _dlc == null) {
+      erreurDates = 'Renseignez la DLV et la DLC.';
+    } else if (_dlv!.isAfter(_dlc!)) {
+      erreurDates = 'La DLV ne peut pas dépasser la DLC.';
     }
 
     setState(() {
@@ -206,6 +225,8 @@ class _EcranScanSessionState extends State<EcranScanSession> {
           quantitePieces: _boiteIncomplete
               ? int.parse(_piecesController.text.trim())
               : null,
+          dlc: _formaterIso(_dlc!),
+          dlv: _formaterIso(_dlv!),
         );
 
         if (!mounted) return;
@@ -316,460 +337,247 @@ class _EcranScanSessionState extends State<EcranScanSession> {
     return '${morceaux[2]}/${morceaux[1]}/${morceaux[0]}';
   }
 
+  // ------------------------------------------------------------------
+  // Affichage : réception et comptage partagent la même page
+  // (en-tête blanc, panneau bleu « FORMULAIRE »).
+  // ------------------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
-      child: Scaffold(
-        backgroundColor: Habibo.fond,
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: Column(
-                children: [
-                  EnTetePage(
-                    titre: _estInventaire ? 'Comptage' : 'Réception',
-                    sousTitre: widget.referenceJournal,
-                    action: _estInventaire
-                        ? null
-                        : TextButton(
-                            onPressed: _enregistrementEnCours
-                                ? null
-                                : _terminerParticipation,
-                            style: TextButton.styleFrom(
-                              foregroundColor: Habibo.bleu,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                              ),
-                              minimumSize: const Size(0, 44),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            // Le style est sur le texte : il garde la police du thème.
-                            child: const Text(
-                              'Terminer',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                  ),
-                  Expanded(
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(
-                        Habibo.marge,
-                        12,
-                        Habibo.marge,
-                        24,
-                      ),
-                      children: [
-                        if (_estInventaire) ...[
-                          _resumeEmplacementInventaire(),
-                          const SizedBox(height: 24),
-                        ],
-                        _libelle('Code-barres'),
-                        _champCodeBarres(),
-                        _texteErreur(_erreurCodeBarres),
-                        if (!_estInventaire) ...[
-                          const SizedBox(height: 20),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: _champDate(
-                                  libelle: 'DLV',
-                                  date: _dlv,
-                                  onTap: () => _choisirDate(dlc: false),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: _champDate(
-                                  libelle: 'DLC',
-                                  date: _dlc,
-                                  onTap: () => _choisirDate(dlc: true),
-                                ),
-                              ),
-                            ],
-                          ),
-                          _texteErreur(_erreurDates),
-                        ],
-                        const SizedBox(height: 20),
-                        _libelle(
-                          _estInventaire
-                              ? 'Conditionnements comptés'
-                              : 'Conditionnements reçus',
-                        ),
-                        _selecteurQuantite(),
-                        _texteErreur(_erreurQuantite),
-                        ...[
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              const Expanded(
-                                child: Text(
-                                  'Boîte incomplète',
-                                  style: TextStyle(
-                                    color: Habibo.texte,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              Switch(
-                                value: _boiteIncomplete,
-                                activeTrackColor: Habibo.bleu,
-                                onChanged: _enregistrementEnCours
-                                    ? null
-                                    : (valeur) => setState(() {
-                                        _boiteIncomplete = valeur;
-                                        _erreurPieces = null;
-                                        if (!valeur) _piecesController.clear();
-                                      }),
-                              ),
-                            ],
-                          ),
-                          if (_boiteIncomplete) ...[
-                            const SizedBox(height: 8),
-                            _libelle('Pièces réelles (total reçu)'),
-                            TextField(
-                              controller: _piecesController,
-                              enabled: !_enregistrementEnCours,
-                              keyboardType: TextInputType.number,
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                              ],
-                              onChanged: (_) =>
-                                  setState(() => _erreurPieces = null),
-                              style: const TextStyle(
-                                color: Habibo.texte,
-                                fontSize: 16,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: 'Ex. 25',
-                                filled: true,
-                                fillColor: Habibo.surface,
-                                enabledBorder: _bordure(
-                                  _erreurPieces != null
-                                      ? Habibo.rouge
-                                      : Habibo.bordure,
-                                ),
-                                focusedBorder: _bordure(
-                                  Habibo.bleu,
-                                  epaisseur: 1.5,
-                                ),
-                              ),
-                            ),
-                            _texteErreur(_erreurPieces),
-                          ],
-                        ],
-                        if (_erreur != null) ...[
-                          const SizedBox(height: 16),
-                          _message(
-                            _erreur!,
-                            icone: LucideIcons.circleAlert,
-                            couleur: Habibo.rouge,
-                            fond: Habibo.rougeDoux,
-                          ),
-                        ],
-                        if (_dernierDetail != null) ...[
-                          const SizedBox(height: 16),
-                          _message(
-                            '${_dernierDetail!.nomArticle} ajouté · total '
-                            '${_dernierDetail!.quantite}',
-                            icone: LucideIcons.circleCheck,
-                            couleur: Habibo.vert,
-                            fond: Habibo.vertDoux,
-                          ),
-                        ],
-                        if (!_estInventaire) ...[
-                          const SizedBox(height: 32),
-                          _produitsDuJournal(),
-                        ],
-                      ],
-                    ),
-                  ),
-                  _barreAction(),
+    return PageFormulaireScan(
+      barreNavigation: BarreNavigation(
+        actif: OngletNavigation.commandes,
+        onSelection: (_) {},
+      ),
+      entete: _estInventaire
+          ? EnteteFormulaireScan(
+              titre: 'COMPTAGE',
+              sousTitre: widget.referenceJournal,
+              bloc: BlocEmplacementScan(
+                nomEmplacement: widget.nomEmplacement ?? '--',
+                article: widget.nomArticleAttendu ?? 'Vide pour l’instant',
+                lignes: [
+                  '${widget.nomRack ?? ''} · Niveau ${widget.numeroEtage ?? '-'}',
+                  if (widget.quantiteStockAttendue != null)
+                    'Stock attendu : ${widget.quantiteStockAttendue} pièces',
                 ],
               ),
+            )
+          : EnteteFormulaireScan(
+              titre: 'RÉCEPTION',
+              sousTitre: widget.referenceJournal,
+              action: _boutonTerminer(),
             ),
-          ),
-        ),
-      ),
+      panneau: _panneau,
     );
   }
 
-  Widget _barreAction() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(Habibo.marge, 8, Habibo.marge, 16),
-      child: SizedBox(
-        width: double.infinity,
-        height: 54,
-        child: FilledButton(
-          onPressed: _enregistrementEnCours ? null : _ajouterProduit,
-          style: FilledButton.styleFrom(
-            backgroundColor: Habibo.bleu,
-            foregroundColor: Colors.white,
-            disabledBackgroundColor: Habibo.bleu.withValues(alpha: 0.6),
-            disabledForegroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(Habibo.rayon),
-            ),
-          ),
-          child: _enregistrementEnCours
-              ? const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
-                )
-              : Text(
-                  _estInventaire
-                      ? 'Enregistrer le comptage'
-                      : 'Ajouter le produit',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-        ),
-      ),
-    );
-  }
-
-  Widget _libelle(String texte) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        texte,
-        style: const TextStyle(
-          color: Habibo.texte,
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-
-  Widget _texteErreur(String? erreur) {
-    if (erreur == null) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Text(
-        erreur,
-        style: const TextStyle(color: Habibo.rouge, fontSize: 13),
-      ),
-    );
-  }
-
-  OutlineInputBorder _bordure(Color couleur, {double epaisseur = 1}) {
-    return OutlineInputBorder(
-      borderRadius: BorderRadius.circular(Habibo.rayon),
-      borderSide: BorderSide(color: couleur, width: epaisseur),
-    );
-  }
-
-  Widget _champCodeBarres() {
-    final enErreur = _erreurCodeBarres != null;
-
-    return TextField(
-      controller: _codeBarresController,
-      enabled: !_enregistrementEnCours,
-      textInputAction: TextInputAction.next,
-      onChanged: (_) {
-        if (_erreurCodeBarres != null) setState(() => _erreurCodeBarres = null);
-      },
-      onSubmitted: (_) => _quantiteFocusNode.requestFocus(),
-      style: const TextStyle(color: Habibo.texte, fontSize: 16),
-      decoration: InputDecoration(
-        hintText: 'Scannez ou saisissez le code',
-        hintStyle: const TextStyle(color: Habibo.texteDiscret),
-        filled: true,
-        fillColor: Habibo.surface,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 18,
-        ),
-        suffixIcon: IconButton(
-          tooltip: 'Ouvrir la caméra',
-          onPressed: _enregistrementEnCours ? null : _ouvrirScanner,
-          icon: const Icon(
-            LucideIcons.scanBarcode,
-            size: 22,
-            color: Habibo.bleu,
-          ),
-        ),
-        enabledBorder: _bordure(enErreur ? Habibo.rouge : Habibo.bordure),
-        disabledBorder: _bordure(Habibo.bordure),
-        focusedBorder: _bordure(
-          enErreur ? Habibo.rouge : Habibo.bleu,
-          epaisseur: 1.5,
-        ),
-      ),
-    );
-  }
-
-  Widget _champDate({
-    required String libelle,
-    required DateTime? date,
-    required VoidCallback onTap,
-  }) {
-    final enErreur = _erreurDates != null;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _panneau(double bas) {
+    return PanneauFormulaireScan(
+      bas: bas,
       children: [
-        _libelle(libelle),
-        Material(
-          color: Habibo.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Habibo.rayon),
-            side: BorderSide(color: enErreur ? Habibo.rouge : Habibo.bordure),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: _enregistrementEnCours ? null : onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      date == null ? 'JJ/MM/AAAA' : _formaterFr(date),
-                      style: TextStyle(
-                        color: date == null
-                            ? Habibo.texteDiscret
-                            : Habibo.texte,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ),
-                  const Icon(
-                    LucideIcons.calendar,
-                    size: 18,
-                    color: Habibo.texteSecondaire,
-                  ),
-                ],
-              ),
-            ),
-          ),
+        const EtiquetteScan('Scannez ou saisissez le code'),
+        ChampCodeScan(
+          controller: _codeBarresController,
+          enabled: !_enregistrementEnCours,
+          erreur: _erreurCodeBarres != null,
+          onScanner: _ouvrirScanner,
+          onChanged: (_) {
+            if (_erreurCodeBarres != null) {
+              setState(() => _erreurCodeBarres = null);
+            }
+          },
+          onSubmitted: (_) => _quantiteFocusNode.requestFocus(),
         ),
+        TexteErreurScan(_erreurCodeBarres),
+        const SizedBox(height: 22),
+        EtiquetteScan(_estInventaire ? 'Lot compté' : 'Lot reçu'),
+        if (_estInventaire && _lots.isNotEmpty) ...[
+          _lotsInventaire(),
+          const SizedBox(height: 12),
+        ],
+        ChampsLotScan(
+          dlv: _dlv,
+          dlc: _dlc,
+          erreur: _erreurDates != null,
+          onDlv: _enregistrementEnCours ? null : () => _choisirDate(dlc: false),
+          onDlc: _enregistrementEnCours ? null : () => _choisirDate(dlc: true),
+        ),
+        TexteErreurScan(_erreurDates),
+        const SizedBox(height: 22),
+        const EtiquetteScan('Quantité'),
+        ChampQuantiteScan(
+          controller: _quantiteController,
+          focusNode: _quantiteFocusNode,
+          enabled: !_enregistrementEnCours,
+          erreur: _erreurQuantite != null,
+          onChanged: () => setState(() => _erreurQuantite = null),
+          onSubmitted: _ajouterProduit,
+        ),
+        TexteErreurScan(_erreurQuantite),
+        const SizedBox(height: 14),
+        _tuileBoiteIncomplete(),
+        if (_erreur != null) ...[
+          const SizedBox(height: 16),
+          MessageScan(
+            _erreur!,
+            icone: LucideIcons.circleAlert,
+            couleur: Habibo.rouge,
+            fond: Habibo.rougeDoux,
+          ),
+        ],
+        if (!_estInventaire && _dernierDetail != null) ...[
+          const SizedBox(height: 16),
+          MessageScan(
+            '${_dernierDetail!.nomArticle} ajouté · total '
+            '${_dernierDetail!.quantite}',
+            icone: LucideIcons.circleCheck,
+            couleur: Habibo.vert,
+            fond: Habibo.vertDoux,
+          ),
+        ],
+        const SizedBox(height: 28),
+        BoutonValiderScan(
+          enCours: _enregistrementEnCours,
+          onPressed: _ajouterProduit,
+          libelle: _estInventaire ? 'Valider' : 'Ajouter',
+        ),
+        if (!_estInventaire) ...[
+          const SizedBox(height: 36),
+          _produitsDuJournal(),
+        ],
       ],
     );
   }
 
-  Widget _selecteurQuantite() {
-    final quantite = int.tryParse(_quantiteController.text.trim()) ?? 0;
-
-    return Container(
-      height: 64,
-      decoration: BoxDecoration(
-        color: Habibo.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: _erreurQuantite != null ? Habibo.rouge : Habibo.bordure,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Row(
-        children: [
-          _boutonQuantite(
-            icone: LucideIcons.minus,
-            libelle: 'Diminuer',
-            onTap: quantite > 1 ? () => _changerQuantite(-1) : null,
+  /// Les lots attendus dans l'emplacement : un toucher remplit la DLC et la DLV.
+  Widget _lotsInventaire() {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final lot in _lots)
+          _pastilleLot(
+            lot,
+            choisi: _memeJour(_dlc, lot.dlc) && _memeJour(_dlv, lot.dlv),
           ),
-          Container(width: 1, color: Habibo.bordure),
-          Expanded(
-            child: TextField(
-              controller: _quantiteController,
-              focusNode: _quantiteFocusNode,
-              enabled: !_enregistrementEnCours,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              textAlign: TextAlign.center,
-              textInputAction: TextInputAction.done,
-              onChanged: (_) => setState(() => _erreurQuantite = null),
-              onSubmitted: (_) => _ajouterProduit(),
-              style: const TextStyle(
-                color: Habibo.texte,
-                fontSize: 26,
-                fontWeight: FontWeight.w700,
-              ),
-              decoration: const InputDecoration(
-                hintText: '0',
-                hintStyle: TextStyle(color: Habibo.texteDiscret),
-                border: InputBorder.none,
-                isCollapsed: true,
-              ),
-            ),
-          ),
-          Container(width: 1, color: Habibo.bordure),
-          _boutonQuantite(
-            icone: LucideIcons.plus,
-            libelle: 'Augmenter',
-            onTap: () => _changerQuantite(1),
-          ),
-        ],
-      ),
+      ],
     );
   }
 
-  Widget _boutonQuantite({
-    required IconData icone,
-    required String libelle,
-    required VoidCallback? onTap,
-  }) {
-    final actif = onTap != null && !_enregistrementEnCours;
-
-    return InkWell(
-      onTap: actif ? onTap : null,
-      child: SizedBox(
-        width: 72,
-        height: double.infinity,
-        child: Icon(
-          icone,
-          size: 22,
-          color: actif ? Habibo.texte : Habibo.texteDiscret,
-          semanticLabel: libelle,
+  Widget _pastilleLot(LotEmplacement lot, {required bool choisi}) {
+    return Material(
+      color: choisi ? Habibo.bleu : Colors.white,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: _enregistrementEnCours ? null : () => _choisirLot(lot),
+        child: ConstrainedBox(
+          // Zone tactile d'au moins 48 dp, utilisable avec des gants.
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  lot.nomArticle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: choisi ? Colors.white : Habibo.texte,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  'DLC ${_formaterFr(lot.dlc)}',
+                  style: TextStyle(
+                    color: choisi ? Colors.white : Habibo.texteSecondaire,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 
-  Widget _message(
-    String texte, {
-    required IconData icone,
-    required Color couleur,
-    required Color fond,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: fond,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: [
-          Icon(icone, color: couleur, size: 18),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              texte,
-              style: TextStyle(
-                color: couleur,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
+  /// Interrupteur « boîte incomplète » ; le nombre de pièces apparaît s'il est actif.
+  Widget _tuileBoiteIncomplete() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(20, 4, 12, 4),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Boîte incomplète',
+                  style: TextStyle(color: Habibo.texte, fontSize: 14),
+                ),
               ),
+              Switch(
+                value: _boiteIncomplete,
+                activeTrackColor: Habibo.bleu,
+                onChanged: _enregistrementEnCours
+                    ? null
+                    : (valeur) => setState(() {
+                        _boiteIncomplete = valeur;
+                        _erreurPieces = null;
+                        if (!valeur) _piecesController.clear();
+                      }),
+              ),
+            ],
+          ),
+        ),
+        if (_boiteIncomplete) ...[
+          const SizedBox(height: 14),
+          EtiquetteScan(
+            _estInventaire
+                ? 'Pièces réelles (total compté)'
+                : 'Pièces réelles (total reçu)',
+          ),
+          TextField(
+            controller: _piecesController,
+            enabled: !_enregistrementEnCours,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onChanged: (_) => setState(() => _erreurPieces = null),
+            style: const TextStyle(color: Habibo.texte, fontSize: 15),
+            decoration: decorationChampScan(
+              hint: 'Ex. 25',
+              erreur: _erreurPieces != null,
             ),
           ),
+          TexteErreurScan(_erreurPieces),
         ],
-      ),
+      ],
     );
   }
 
+  /// « Terminer » : l'opérateur a fini sa partie de la réception.
+  Widget _boutonTerminer() {
+    return TextButton.icon(
+      onPressed: _enregistrementEnCours ? null : _terminerParticipation,
+      style: TextButton.styleFrom(
+        foregroundColor: Habibo.bleu,
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+      ),
+      icon: const Icon(LucideIcons.check, size: 18),
+      label: const Text('TERMINER'),
+    );
+  }
+
+  /// Les produits déjà reçus dans ce journal, comme des cartes de journal.
   Widget _produitsDuJournal() {
     final nombre = _details.length;
 
@@ -780,25 +588,21 @@ class _EcranScanSessionState extends State<EcranScanSession> {
           children: [
             const Expanded(
               child: Text(
-                'Dans ce journal',
+                'DANS CE JOURNAL',
                 style: TextStyle(
                   color: Habibo.texte,
                   fontSize: 18,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w400,
                 ),
               ),
             ),
-            if (nombre > 0)
-              Text(
-                '$nombre produit${nombre > 1 ? 's' : ''}',
-                style: const TextStyle(
-                  color: Habibo.texteSecondaire,
-                  fontSize: 14,
-                ),
-              ),
+            Text(
+              '$nombre produit${nombre > 1 ? 's' : ''}',
+              style: const TextStyle(color: Habibo.texte, fontSize: 12),
+            ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         if (_chargementDetails && _details.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 24),
@@ -810,139 +614,75 @@ class _EcranScanSessionState extends State<EcranScanSession> {
             style: const TextStyle(color: Habibo.rouge, fontSize: 14),
           )
         else if (_details.isEmpty)
-          const Text(
-            'Aucun produit pour le moment.',
-            style: TextStyle(color: Habibo.texteSecondaire, fontSize: 14),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Text(
+              'Aucun produit pour le moment. Scannez le premier.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Habibo.texteSecondaire, fontSize: 14),
+            ),
           )
         else
-          Container(
-            decoration: BoxDecoration(
-              color: Habibo.surface,
-              borderRadius: BorderRadius.circular(Habibo.rayonCarte),
-              border: Border.all(color: Habibo.bordure),
-            ),
-            child: Column(
-              children: [
-                for (var i = 0; i < _details.length; i++) ...[
-                  if (i > 0)
-                    const Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: Color.fromARGB(44, 232, 223, 223),
-                    ),
-                  _ligneProduit(_details[i]),
-                ],
-              ],
-            ),
-          ),
+          for (var i = 0; i < _details.length; i++) ...[
+            if (i > 0) const SizedBox(height: 12),
+            _ligneProduit(_details[i]),
+          ],
       ],
     );
   }
 
   Widget _ligneProduit(DetailJournal detail) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: Habibo.surface,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  detail.nomArticle,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  detail.nomArticle.toUpperCase(),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Habibo.texte,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                if (detail.dlc != null) ...[
-                  const SizedBox(height: 3),
-                  Text(
-                    'DLC ${_isoVersFr(detail.dlc!)}',
-                    style: const TextStyle(
-                      color: Habibo.texteSecondaire,
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Text(
-            '× ${detail.quantite}',
-            style: const TextStyle(
-              color: Habibo.texte,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _resumeEmplacementInventaire() {
-    final article = widget.nomArticleAttendu ?? 'Emplacement libre';
-    final stock = widget.quantiteStockAttendue == null
-        ? 'Aucun stock théorique'
-        : 'Stock attendu : ${widget.quantiteStockAttendue} pièces';
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Habibo.surface,
-        border: Border.all(color: Habibo.bordure),
-        borderRadius: BorderRadius.circular(Habibo.rayonCarte),
-      ),
-      child: Row(
-        children: [
-          Container(
-            constraints: const BoxConstraints(minWidth: 64),
-            height: 48,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: Habibo.bleuDoux,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Text(
-              widget.nomEmplacement ?? '--',
-              style: const TextStyle(
-                color: Habibo.bleu,
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  article,
-                  style: const TextStyle(
-                    color: Habibo.texte,
-                    fontSize: 16,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 4),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                '× ${detail.quantite}',
+                style: const TextStyle(
+                  color: Habibo.texte,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const Icon(
+                LucideIcons.arrowDownLeft,
+                size: 18,
+                color: Habibo.vert,
+              ),
+              const Spacer(),
+              if (detail.dlc != null)
                 Text(
-                  // Deux lignes : le nom du rack n'est jamais coupé en deux.
-                  '$stock\n${widget.nomRack ?? ''} · Niveau ${widget.numeroEtage ?? '-'}',
+                  'DLC ${_isoVersFr(detail.dlc!)}',
                   style: const TextStyle(
                     color: Habibo.texteSecondaire,
-                    fontSize: 13,
-                    height: 1.4,
+                    fontSize: 12,
                   ),
                 ),
-              ],
-            ),
+            ],
           ),
         ],
       ),

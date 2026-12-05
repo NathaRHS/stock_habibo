@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.demo.dto.journal.DemandeModificationRequest;
 import com.example.demo.dto.journal.DetailJournalResponse;
 import com.example.demo.dto.inventaire.ComptageInventaireResponse;
 import com.example.demo.dto.journal.JournalMouvementRequest;
@@ -26,6 +27,7 @@ import com.example.demo.dto.inventaire.ScanInventaireRequest;
 import com.example.demo.dto.journal.UpdateStatutJournalRequest;
 import com.example.demo.dto.journal.BonResteResponse;
 import com.example.demo.service.BonCommandePdfService;
+import com.example.demo.service.BonEcartPdfService;
 import com.example.demo.service.BonResteService;
 import com.example.demo.service.JournalMouvementService;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -36,14 +38,17 @@ public class JournalMouvementController {
     private final JournalMouvementService service;
     private final BonCommandePdfService bonCommandePdfService;
     private final BonResteService bonResteService;
+    private final BonEcartPdfService bonEcartPdfService;
 
     public JournalMouvementController(
             JournalMouvementService service,
             BonCommandePdfService bonCommandePdfService,
-            BonResteService bonResteService) {
+            BonResteService bonResteService,
+            BonEcartPdfService bonEcartPdfService) {
         this.service = service;
         this.bonCommandePdfService = bonCommandePdfService;
         this.bonResteService = bonResteService;
+        this.bonEcartPdfService = bonEcartPdfService;
     }
 
     @PostMapping
@@ -116,9 +121,31 @@ public class JournalMouvementController {
                 .body(pdf);
     }
 
+    // Sortie : joint le bon de livraison envoye par /upload ({ "url": "uploads/..." }).
+    @PostMapping("/{id}/bon-livraison")
+    public JournalMouvementResponse attacherBonLivraison(
+            @PathVariable Long id, @RequestBody java.util.Map<String, String> corps) {
+        return service.attacherBonLivraison(id, corps == null ? null : corps.get("url"));
+    }
+
+    // Entree : le corps liste les lots en ecart. Autres types : corps facultatif.
     @PostMapping("/{id}/demander-modification")
-    public JournalMouvementResponse demanderModification(@PathVariable Long id) {
-        return service.demanderModification(id);
+    public JournalMouvementResponse demanderModification(
+            @PathVariable Long id,
+            @RequestBody(required = false) DemandeModificationRequest request) {
+        return service.demanderModification(id, request);
+    }
+
+    // Bon d'ecart en PDF : lots d'une entree ou la quantite recue differe du bon fournisseur.
+    @GetMapping(value = "/{id}/bon-ecart.pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> bonEcart(@PathVariable Long id) {
+        byte[] pdf = bonEcartPdfService.genererPdf(id);
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=bon-ecart-" + id + ".pdf")
+                .contentLength(pdf.length)
+                .body(pdf);
     }
 
     @PostMapping("/{journalId}/scans")

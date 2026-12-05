@@ -50,12 +50,16 @@ INSERT IGNORE INTO t_statut_prelevement (nom_statut) VALUES
     ('CONFIRME');
 
 -- Le sens vaut 1 (le stock augmente) ou -1 (il diminue).
+-- AJUSTEMENT_* : correction du stock apres un inventaire (AjustementInventaireService).
 INSERT IGNORE INTO t_type_mouvement (nom_type_mouvement, sens) VALUES
     ('ENTREE', 1),
-    ('SORTIE', -1);
+    ('SORTIE', -1),
+    ('AJUSTEMENT_POSITIF', 1),
+    ('AJUSTEMENT_NEGATIF', -1);
 
 -- Types de journal. Le code impose seulement sens = 1 ou -1 (verifierSens).
--- INVENTAIRE n'agit pas sur le stock (aucun mouvement cree) : son sens n'a
+-- INVENTAIRE n'agit pas directement sur le stock : seul son reajustement cree
+-- des mouvements AJUSTEMENT_*. Son sens n'a
 -- aucun effet de calcul, il sert uniquement a l'affichage.
 INSERT IGNORE INTO t_type_mouvement_journal (nom_type_mouvement, sens) VALUES
     ('ENTREE', 1),

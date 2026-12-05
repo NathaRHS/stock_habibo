@@ -34,6 +34,11 @@ public class DetailJournal {
     @Column(name = "dlv")
     private LocalDate dlv;
 
+    // Ecart signale au controle : conditionnements prevus sur le bon fournisseur.
+    // null = aucun ecart signale sur ce lot.
+    @Column(name = "quantite_conditionnement_attendue")
+    private Integer quantiteConditionnementAttendue;
+
     public DetailJournal() {
     }
 
@@ -107,6 +112,21 @@ public class DetailJournal {
 
     public void setDlv(LocalDate dlv) {
         this.dlv = dlv;
+    }
+
+    public Integer getQuantiteConditionnementAttendue() {
+        return quantiteConditionnementAttendue;
+    }
+
+    public void setQuantiteConditionnementAttendue(Integer quantiteConditionnementAttendue) {
+        if (quantiteConditionnementAttendue != null && quantiteConditionnementAttendue < 0) {
+            throw new IllegalArgumentException("La quantite attendue ne peut pas etre negative");
+        }
+        this.quantiteConditionnementAttendue = quantiteConditionnementAttendue;
+    }
+
+    public boolean aUnEcart() {
+        return quantiteConditionnementAttendue != null;
     }
 
 }
