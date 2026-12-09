@@ -41,6 +41,14 @@ class _EcranLoginState extends State<EcranLogin> {
   final _matriculeController = TextEditingController();
   final _passwordController = TextEditingController();
   final _serveurController = TextEditingController();
+  final _matriculeFocus = FocusNode();
+
+  // Comptes de démonstration : matricule -> mot de passe pré-rempli.
+  // À retirer après la soutenance.
+  static const _comptesDemo = {
+    'OPE001': 'Password',
+    'INV001': 'password',
+  };
 
   String? _erreur;
   bool _connexionEnCours = false;
@@ -63,6 +71,7 @@ class _EcranLoginState extends State<EcranLogin> {
     _matriculeController.dispose();
     _passwordController.dispose();
     _serveurController.dispose();
+    _matriculeFocus.dispose();
     _lienTicket.dispose();
     super.dispose();
   }
@@ -292,7 +301,7 @@ class _EcranLoginState extends State<EcranLogin> {
       child: Scaffold(
         backgroundColor: Colors.white,
         body: SafeArea(
-          child: Stack(
+          child: Stack( 
             children: [
               LayoutBuilder(
                 builder: (context, contraintes) => SingleChildScrollView(
@@ -352,25 +361,73 @@ class _EcranLoginState extends State<EcranLogin> {
                                 ),
                               ),
                               const Spacer(),
-                              TextFormField(
-                                controller: _matriculeController,
-                                enabled: !_connexionEnCours,
-                                textInputAction: TextInputAction.next,
-                                autofillHints: const [AutofillHints.username],
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  color: _texte,
-                                ),
-                                decoration: _decorationChamp(
-                                  libelle: 'Matricule',
-                                  hint: 'Ex. 10482',
-                                ),
-                                validator: (valeur) {
-                                  if (valeur == null || valeur.trim().isEmpty) {
-                                    return 'Saisissez votre matricule.';
-                                  }
-                                  return null;
+                              RawAutocomplete<String>(
+                                textEditingController: _matriculeController,
+                                focusNode: _matriculeFocus,
+                                optionsBuilder: (valeur) => _comptesDemo.keys
+                                    .where(
+                                      (m) => m.toLowerCase().contains(
+                                        valeur.text.toLowerCase(),
+                                      ),
+                                    ),
+                                onSelected: (matricule) {
+                                  _passwordController.text =
+                                      _comptesDemo[matricule] ?? '';
+                                  FocusScope.of(context).unfocus();
                                 },
+                                optionsViewBuilder:
+                                    (context, onSelected, options) => Align(
+                                      alignment: Alignment.topLeft,
+                                      child: Material(
+                                        elevation: 4,
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            maxHeight: 220,
+                                            maxWidth: 366,
+                                          ),
+                                          child: ListView(
+                                            padding: EdgeInsets.zero,
+                                            shrinkWrap: true,
+                                            children: [
+                                              for (final m in options)
+                                                ListTile(
+                                                  dense: true,
+                                                  title: Text(m),
+                                                  onTap: () => onSelected(m),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                fieldViewBuilder:
+                                    (context, controller, focusNode, _) =>
+                                        TextFormField(
+                                          controller: controller,
+                                          focusNode: focusNode,
+                                          enabled: !_connexionEnCours,
+                                          textInputAction:
+                                              TextInputAction.next,
+                                          autofillHints: const [
+                                            AutofillHints.username,
+                                          ],
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            color: _texte,
+                                          ),
+                                          decoration: _decorationChamp(
+                                            libelle: 'Matricule',
+                                            hint: 'Ex. 10482',
+                                          ),
+                                          validator: (valeur) {
+                                            if (valeur == null ||
+                                                valeur.trim().isEmpty) {
+                                              return 'Saisissez votre matricule.';
+                                            }
+                                            return null;
+                                          },
+                                        ),
                               ),
                               const SizedBox(height: 24),
                               TextFormField(

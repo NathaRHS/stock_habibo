@@ -1,21 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  Activity,
   ArrowDown,
   ArrowUp,
+  Check,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronsUpDown,
+  LogIn,
+  Pencil,
   Search,
+  X,
 } from "lucide-react";
 import Sidebar from "../../components/Sidebar";
 import { getAccessToken } from "../../services/authService";
 import { chargerActivites, chargerTypesEvenement } from "../../services/journalUserService";
-import styles from "./Activites.module.css";
+// Même feuille de style que la liste des journaux : le tableau est identique.
+import styles from "../ListeJournal/ListeJournal.module.css";
+import extra from "./Activites.module.css";
 
 // Événements chargés d'un coup (les plus récents) ; l'affichage se fait ensuite par pages.
 const TAILLE_CHARGEMENT = 100;
-const TAILLE_PAGE = 10;
+const PAGE = 10;
 
 const LIBELLES_CIBLE = {
   USER: "Utilisateur",
@@ -38,12 +43,6 @@ const LIBELLES_CIBLE = {
 
 const FILTRES_VIDES = { userId: "", type: "", depuis: "", jusqua: "" };
 
-const TRIS_PREDEFINIS = [
-  { valeur: "date:-1", label: "Récent" },
-  { valeur: "date:1", label: "Ancien" },
-  { valeur: "utilisateur:1", label: "Utilisateur A → Z" },
-];
-
 const normaliser = (valeur) =>
   String(valeur ?? "")
     .normalize("NFD")
@@ -65,25 +64,28 @@ const formaterDate = (valeur) => {
   });
 };
 
+// Couleur et icône d'une action, comme le statut d'un journal :
+// vert = fait aboutir, orange = modifie, rouge = supprime ou échoue.
+function apparenceAction(type) {
+  const code = String(type ?? "");
+  if (code === "CONNEXION_ECHOUEE" || code.endsWith("_SUPPRIME") || code === "AUCUN_PRODUIT_DECLARE")
+    return { tone: "danger", icon: X };
+  if (code === "CONNEXION_REUSSIE" || code === "DECONNEXION") return { tone: "neutral", icon: LogIn };
+  if (code.endsWith("_MODIFIE") || code.endsWith("_CHANGEE") || code === "MODIFICATION_DEMANDEE"
+    || code === "MOT_DE_PASSE_REINITIALISE" || code === "STOCK_REAJUSTE")
+    return { tone: "warning", icon: Pencil };
+  if (code.endsWith("_CREE") || code.endsWith("_CREEE") || code.endsWith("_VALIDEE") || code.endsWith("_VALIDE")
+    || code === "SORTIE_CONFIRMEE" || code === "PRODUIT_RANGE" || code === "PARTICIPATION_TERMINEE")
+    return { tone: "success", icon: Check };
+  return { tone: "progress", icon: Activity };
+}
+
 const VALEURS_TRI = {
   date: (ligne) => ligne.dateBrute,
   utilisateur: (ligne) => normaliser(ligne.utilisateur),
   action: (ligne) => normaliser(ligne.action),
   cible: (ligne) => normaliser(ligne.cible),
 };
-
-// 1 … 4 5 6 … 12 : la première, la dernière et les voisines de la page courante.
-function pagesAffichees(courante, total) {
-  const numeros = new Set([1, total, courante - 1, courante, courante + 1]);
-  const triees = [...numeros].filter((numero) => numero >= 1 && numero <= total).sort((a, b) => a - b);
-
-  const resultat = [];
-  triees.forEach((numero, index) => {
-    if (index > 0 && numero - triees[index - 1] > 1) resultat.push("…");
-    resultat.push(numero);
-  });
-  return resultat;
-}
 
 const echapperCsv = (valeur) => `"${String(valeur ?? "").replaceAll('"', '""')}"`;
 
@@ -92,7 +94,7 @@ function EnTeteTriable({ cle, tri, onTri, children }) {
   const Icone = !actif ? ChevronsUpDown : tri.sens === 1 ? ArrowUp : ArrowDown;
   return (
     <th aria-sort={!actif ? "none" : tri.sens === 1 ? "ascending" : "descending"}>
-      <button className={styles.triBouton} onClick={() => onTri(cle)} type="button">
+      <button className={styles.sortButton} onClick={() => onTri(cle)} type="button">
         {children}
         <Icone aria-hidden="true" size={14} />
       </button>
@@ -113,7 +115,7 @@ function Activites() {
   const [utilisateurs, setUtilisateurs] = useState([]);
   const [recherche, setRecherche] = useState("");
   const [tri, setTri] = useState({ cle: "date", sens: -1 });
-  const [page, setPage] = useState(1);
+  const [visibles, setVisibles] = useState(PAGE);
 
   // Résultat de la dernière recherche, avec les filtres qui l'ont produit :
   // tant qu'ils diffèrent des filtres actuels, une recherche est en cours.
@@ -168,7 +170,7 @@ function Activites() {
   const changerFiltre = (evenement) => {
     const { name, value } = evenement.target;
     setFiltres((actuels) => ({ ...actuels, [name]: value }));
-    setPage(1);
+    setVisibles(PAGE);
   };
 
   // Une ligne = un événement mis en forme pour le tableau.
@@ -179,10 +181,11 @@ function Activites() {
         dateBrute: activite.date ?? "",
         date: formaterDate(activite.date),
         utilisateur: activite.matricule ? activite.matricule : activite.utilisateur,
+        nom: activite.matricule ? activite.utilisateur : "",
+        type: activite.type,
         action: majuscule(activite.libelleType),
-        cible: activite.cibleType
-          ? `${LIBELLES_CIBLE[activite.cibleType] ?? activite.cibleType}${activite.cibleId ? ` n° ${activite.cibleId}` : ""}`
-          : "",
+        cible: activite.cibleType ? LIBELLES_CIBLE[activite.cibleType] ?? activite.cibleType : "",
+        cibleId: activite.cibleId,
         details: activite.details ?? "",
       })),
     [resultat.elements],
@@ -204,28 +207,21 @@ function Activites() {
     });
   }, [lignes, recherche, tri]);
 
-  const totalPages = Math.max(1, Math.ceil(resultats.length / TAILLE_PAGE));
-  const pageCourante = Math.min(page, totalPages);
-  const lignesVisibles = resultats.slice((pageCourante - 1) * TAILLE_PAGE, pageCourante * TAILLE_PAGE);
-
   const trierColonne = (cle) => {
     setTri((actuel) => (actuel.cle === cle ? { cle, sens: actuel.sens * -1 } : { cle, sens: 1 }));
-    setPage(1);
   };
 
-  const choisirTri = (valeur) => {
-    const [cle, sens] = valeur.split(":");
-    setTri({ cle, sens: Number(sens) });
-    setPage(1);
-  };
-
-  const valeurTri = `${tri.cle}:${tri.sens}`;
-  const triPredefini = TRIS_PREDEFINIS.some((choix) => choix.valeur === valeurTri);
   const aDesFiltres = Object.values(filtres).some(Boolean);
 
   const exporter = () => {
     const entetes = ["Date", "Utilisateur", "Action", "Cible", "Détails"];
-    const corps = resultats.map((ligne) => [ligne.date, ligne.utilisateur, ligne.action, ligne.cible, ligne.details]);
+    const corps = resultats.map((ligne) => [
+      ligne.date,
+      ligne.utilisateur,
+      ligne.action,
+      ligne.cible ? `${ligne.cible}${ligne.cibleId ? ` n° ${ligne.cibleId}` : ""}` : "",
+      ligne.details,
+    ]);
     const contenu = [entetes, ...corps].map((ligne) => ligne.map(echapperCsv).join(";")).join("\r\n");
 
     // Un BOM en tête : Excel lit alors correctement les accents.
@@ -240,8 +236,11 @@ function Activites() {
     URL.revokeObjectURL(adresse);
   };
 
-  const premier = resultats.length === 0 ? 0 : (pageCourante - 1) * TAILLE_PAGE + 1;
-  const dernier = Math.min(pageCourante * TAILLE_PAGE, resultats.length);
+  const reinitialiser = () => {
+    setFiltres(FILTRES_VIDES);
+    setRecherche("");
+    setVisibles(PAGE);
+  };
 
   return (
     <div className={styles.shell}>
@@ -249,105 +248,82 @@ function Activites() {
       <main className={styles.page}>
         <header className={styles.heading}>
           <h1>Activités</h1>
-          <p>Qui a fait quoi, et quand.</p>
-        </header>
-
-        <div className={styles.actions}>
-          <button className={styles.secondary} disabled={resultats.length === 0} onClick={exporter} type="button">
+          <button className={styles.primary} onClick={exporter} type="button">
             Exporter
           </button>
-        </div>
-
-        <form className={styles.filtres} onSubmit={(evenement) => evenement.preventDefault()}>
-          <label>
-            Utilisateur
-            <select name="userId" onChange={changerFiltre} value={filtres.userId}>
-              <option value="">Tous</option>
-              {utilisateurs.map((utilisateur) => (
-                <option key={utilisateur.id} value={utilisateur.id}>
-                  {utilisateur.matricule} — {utilisateur.username}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label>
-            Action
-            <select name="type" onChange={changerFiltre} value={filtres.type}>
-              <option value="">Toutes</option>
-              {types.map((type) => (
-                <option key={type.code} value={type.code}>
-                  {type.libelle}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label>
-            Du
-            <input
-              max={filtres.jusqua || undefined}
-              name="depuis"
-              onChange={changerFiltre}
-              type="date"
-              value={filtres.depuis}
-            />
-          </label>
-
-          <label>
-            Au
-            <input
-              min={filtres.depuis || undefined}
-              name="jusqua"
-              onChange={changerFiltre}
-              type="date"
-              value={filtres.jusqua}
-            />
-          </label>
-
-          <button
-            className={styles.reinitialiser}
-            disabled={!aDesFiltres}
-            onClick={() => {
-              setFiltres(FILTRES_VIDES);
-              setPage(1);
-            }}
-            type="button"
-          >
-            Réinitialiser
-          </button>
-        </form>
+        </header>
 
         <div className={styles.toolbar}>
+          <div className={`${styles.filters} ${extra.filtres}`}>
+            <label className={styles.select}>
+              <span className={styles.srOnly}>Filtrer par utilisateur</span>
+              <select name="userId" onChange={changerFiltre} value={filtres.userId}>
+                <option value="">Utilisateur</option>
+                {utilisateurs.map((utilisateur) => (
+                  <option key={utilisateur.id} value={utilisateur.id}>
+                    {utilisateur.matricule} — {utilisateur.username}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown aria-hidden="true" size={18} />
+            </label>
+
+            <label className={styles.select}>
+              <span className={styles.srOnly}>Filtrer par action</span>
+              <select name="type" onChange={changerFiltre} value={filtres.type}>
+                <option value="">Action</option>
+                {types.map((type) => (
+                  <option key={type.code} value={type.code}>
+                    {majuscule(type.libelle)}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown aria-hidden="true" size={18} />
+            </label>
+
+            <label className={extra.date}>
+              <span>Du</span>
+              <input
+                aria-label="Depuis le"
+                max={filtres.jusqua || undefined}
+                name="depuis"
+                onChange={changerFiltre}
+                type="date"
+                value={filtres.depuis}
+              />
+            </label>
+
+            <label className={extra.date}>
+              <span>Au</span>
+              <input
+                aria-label="Jusqu'au"
+                min={filtres.depuis || undefined}
+                name="jusqua"
+                onChange={changerFiltre}
+                type="date"
+                value={filtres.jusqua}
+              />
+            </label>
+
+            {(aDesFiltres || recherche) && (
+              <button className={extra.reinitialiser} onClick={reinitialiser} type="button">
+                Réinitialiser
+              </button>
+            )}
+          </div>
+
           <label className={styles.search}>
             <Search aria-hidden="true" size={18} />
             <input
               aria-label="Rechercher dans les activités"
               onChange={(event) => {
                 setRecherche(event.target.value);
-                setPage(1);
+                setVisibles(PAGE);
               }}
               placeholder="Rechercher"
               type="search"
               value={recherche}
             />
-          </label>
-
-          <label className={styles.select}>
-            <span className={styles.srOnly}>Trier les activités</span>
-            <select onChange={(event) => choisirTri(event.target.value)} value={triPredefini ? valeurTri : "colonne"}>
-              {!triPredefini && (
-                <option disabled value="colonne">
-                  Filtrer par : colonne
-                </option>
-              )}
-              {TRIS_PREDEFINIS.map((choix) => (
-                <option key={choix.valeur} value={choix.valeur}>
-                  Filtrer par : {choix.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown aria-hidden="true" size={18} />
           </label>
         </div>
 
@@ -361,101 +337,101 @@ function Activites() {
           <table className={styles.table}>
             <thead>
               <tr>
-                <EnTeteTriable cle="date" onTri={trierColonne} tri={tri}>
-                  Date
+                <EnTeteTriable cle="action" onTri={trierColonne} tri={tri}>
+                  Action
                 </EnTeteTriable>
                 <EnTeteTriable cle="utilisateur" onTri={trierColonne} tri={tri}>
                   Utilisateur
-                </EnTeteTriable>
-                <EnTeteTriable cle="action" onTri={trierColonne} tri={tri}>
-                  Action
                 </EnTeteTriable>
                 <EnTeteTriable cle="cible" onTri={trierColonne} tri={tri}>
                   Cible
                 </EnTeteTriable>
                 <th>Détails</th>
+                <EnTeteTriable cle="date" onTri={trierColonne} tri={tri}>
+                  Date
+                </EnTeteTriable>
               </tr>
             </thead>
             <tbody>
               {chargement ? (
                 <tr>
-                  <td className={styles.vide} colSpan={5}>
+                  <td className={styles.empty} colSpan={5}>
                     Chargement des activités…
                   </td>
                 </tr>
-              ) : lignesVisibles.length === 0 ? (
+              ) : resultats.length === 0 ? (
                 <tr>
-                  <td className={styles.vide} colSpan={5}>
-                    Aucune activité ne correspond à ces critères.
+                  <td className={styles.empty} colSpan={5}>
+                    Aucune activité ne correspond à ces filtres.
                   </td>
                 </tr>
               ) : (
-                lignesVisibles.map((ligne) => (
-                  <tr key={ligne.id}>
-                    <td className={styles.date}>{ligne.date}</td>
-                    <td className={styles.utilisateur}>{ligne.utilisateur}</td>
-                    <td>{ligne.action}</td>
-                    <td>{ligne.cible ? <span className={styles.cible}>{ligne.cible}</span> : "—"}</td>
-                    <td className={styles.details} title={ligne.details}>
-                      {ligne.details || "—"}
-                    </td>
-                  </tr>
-                ))
+                resultats.slice(0, visibles).map((ligne) => <LigneActivite key={ligne.id} ligne={ligne} />)
               )}
             </tbody>
           </table>
         </div>
 
+        {!chargement && resultats.length > visibles && (
+          <button className={styles.loadMore} onClick={() => setVisibles((n) => n + PAGE)} type="button">
+            Afficher plus
+            <ChevronDown aria-hidden="true" size={18} />
+          </button>
+        )}
+
         {resultat.total > resultat.elements.length && (
-          <p className={styles.note}>
+          <p className={extra.note}>
             Les {resultat.elements.length} événements les plus récents sur {resultat.total}. Affinez les filtres pour
             voir les autres.
           </p>
         )}
-
-        <footer className={styles.pied}>
-          <span>
-            {resultats.length === 0 ? "Aucune activité" : `Activités ${premier}–${dernier} sur ${resultats.length}`}
-          </span>
-
-          <nav aria-label="Pagination" className={styles.pagination}>
-            <button
-              aria-label="Page précédente"
-              disabled={pageCourante === 1}
-              onClick={() => setPage(pageCourante - 1)}
-              type="button"
-            >
-              <ChevronLeft aria-hidden="true" size={16} />
-            </button>
-            {pagesAffichees(pageCourante, totalPages).map((numero, index) =>
-              numero === "…" ? (
-                <span className={styles.ellipse} key={`ellipse-${index}`}>
-                  …
-                </span>
-              ) : (
-                <button
-                  aria-current={numero === pageCourante ? "page" : undefined}
-                  className={numero === pageCourante ? styles.pageActive : undefined}
-                  key={numero}
-                  onClick={() => setPage(numero)}
-                  type="button"
-                >
-                  {numero}
-                </button>
-              ),
-            )}
-            <button
-              aria-label="Page suivante"
-              disabled={pageCourante === totalPages}
-              onClick={() => setPage(pageCourante + 1)}
-              type="button"
-            >
-              <ChevronRight aria-hidden="true" size={16} />
-            </button>
-          </nav>
-        </footer>
       </main>
     </div>
+  );
+}
+
+/** Une activité, présentée comme une ligne de la liste des journaux. */
+function LigneActivite({ ligne }) {
+  const { tone, icon: Icone } = apparenceAction(ligne.type);
+
+  return (
+    <tr>
+      <td>
+        <div className={styles.identity}>
+          <span className={`${styles.thumb} ${styles[tone]}`}>
+            <Icone aria-hidden="true" size={18} />
+          </span>
+          <div>
+            <strong>{ligne.action || "—"}</strong>
+            <small>#{ligne.id}</small>
+          </div>
+        </div>
+      </td>
+      <td>
+        <span className={styles.primaryText}>{ligne.utilisateur || "Système"}</span>
+        {ligne.nom && <small className={styles.subText}>{ligne.nom}</small>}
+      </td>
+      <td>
+        {ligne.cible ? (
+          <>
+            <span className={styles.primaryText}>{ligne.cible}</span>
+            {ligne.cibleId && <small className={styles.subText}>n° {ligne.cibleId}</small>}
+          </>
+        ) : (
+          <span className={styles.muted}>--</span>
+        )}
+      </td>
+      <td>
+        {ligne.details ? (
+          <span className={`${styles.document} ${extra.details}`} title={ligne.details}>
+            {ligne.details}
+          </span>
+        ) : (
+          <span className={styles.muted}>--</span>
+        )}
+      </td>
+      <td className={`${styles.number} ${extra.dateCellule}`}>{ligne.date}</td>
+    </tr>
   );
 }
 

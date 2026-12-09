@@ -38,14 +38,20 @@ import com.example.demo.repository.UserRepository;
 /**
  * Reajustement du stock apres un inventaire valide.
  *
- * Pour chaque lot en ecart (article + DLC + DLV dans un emplacement), on cree un
+ * Pour chaque lot en ecart (article + DLC + DLV dans un emplacement), on cree
+ * un
  * mouvement de la taille de l'ecart, rattache au lot d'entree d'origine :
- * - manque : AJUSTEMENT_NEGATIF, retire des lots d'origine du plus ancien au plus recent ;
- * - surplus : AJUSTEMENT_POSITIF, ajoute au lot d'origine (deja passe par l'emplacement
- *   de preference) ; un lot jamais recu est ignore et doit etre regularise par une entree.
+ * - manque : AJUSTEMENT_NEGATIF, retire des lots d'origine du plus ancien au
+ * plus recent ;
+ * - surplus : AJUSTEMENT_POSITIF, ajoute au lot d'origine (deja passe par
+ * l'emplacement
+ * de preference) ; un lot jamais recu est ignore et doit etre regularise par
+ * une entree.
  *
- * On part de l'ecart et non de la quantite comptee : les mouvements faits depuis le
- * comptage restent valables. L'inventaire passe ensuite a CLOTURE : un seul reajustement.
+ * On part de l'ecart et non de la quantite comptee : les mouvements faits
+ * depuis le
+ * comptage restent valables. L'inventaire passe ensuite a CLOTURE : un seul
+ * reajustement.
  */
 @Service
 public class AjustementInventaireService {
@@ -158,7 +164,8 @@ public class AjustementInventaireService {
                         continue;
                     }
                     mouvements.add(mouvement(typeNegatif, emplacement, user, conditionnement, retrait,
-                            maintenant, commentaire, detailJournalRepository.getReferenceById(source.getDetailJournalId())));
+                            maintenant, commentaire,
+                            detailJournalRepository.getReferenceById(source.getDetailJournalId())));
                     resteARetirer -= retrait;
                 }
                 long applique = (-ecart) - resteARetirer;
@@ -212,7 +219,8 @@ public class AjustementInventaireService {
         return emplacementId + "|" + articleId + "|" + dlc + "|" + dlv;
     }
 
-    // Les conditionnements sont arrondis au superieur, comme au scan d'une boite incomplete.
+    // Les conditionnements sont arrondis au superieur, comme au scan d'une boite
+    // incomplete.
     private static MouvementStock mouvement(TypeMouvementStock type, Emplacement emplacement, User user,
             ArticleConditionnement conditionnement, int pieces, LocalDateTime date, String commentaire,
             DetailJournal lot) {

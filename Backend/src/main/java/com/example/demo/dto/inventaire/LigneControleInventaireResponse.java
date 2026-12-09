@@ -9,7 +9,8 @@ import java.time.LocalDate;
  * il compte pour 0 (ecart = - stock attendu).
  */
 public record LigneControleInventaireResponse(Long EmplacementId, String nomEmplacement, String nomRack,
-        Integer numeroEtage, Long ArticleId, String nomArticle, Integer quantiteTheorique, Integer quanantiteComptee,
-        Long ecart, String user, Long userId, String imageUser,
-        LocalDate dlc, LocalDate dlv, boolean nonCompte) {
+                Integer numeroEtage, Long ArticleId, String nomArticle, Integer quantiteTheorique,
+                Integer quanantiteComptee,
+                Long ecart, String user, Long userId, String imageUser,
+                LocalDate dlc, LocalDate dlv, boolean nonCompte) {
 }

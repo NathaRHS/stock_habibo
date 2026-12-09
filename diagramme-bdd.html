@@ -136,6 +136,29 @@ const RESUME = {
   t_journal_mouvement: 2, t_detail_journal: 1, t_user: 1
 };
 
+/* Figures du mémoire : une page paysage = des domaines entiers. Une table liée à une table d'une autre
+   page y figure en rappel ("?table", clé primaire seule) : aucun trait ne sort de la page. */
+const PAGE_REFERENTIELS = [
+  ["t_famille", "t_unite", "t_type_produit", "t_type_conditionnement", "t_societe"],
+  ["t_article", "t_article_conditionnement"],
+  ["t_palette_conditionnement", "v_stock_par_emplacement"],
+  ["t_rack", "t_emplacement", "t_parametre_suggestion"]
+];
+const PAGE_OPERATIONS = [
+  ["t_type_mouvement_journal", "t_statut_journal_mouvement", "?t_societe"],
+  ["t_journal_mouvement", "t_historique_journal_mouvement_statut", "t_user_journal_mouvement"],
+  ["t_detail_journal", "?t_article", "?t_user"],
+  ["t_mouvement_stock", "t_type_mouvement", "t_comptage_inventaire"],
+  ["v_mouvement_signe", "v_ecart_inventaire", "?t_emplacement", "?t_article_conditionnement"]
+];
+const PAGE_SORTIE = [
+  ["t_statut_picking", "t_statut_ligne_picking", "t_statut_prelevement", "?t_rack", "?t_article"],
+  ["t_picking", "t_historique_picking_statut", "t_commande"],
+  ["t_ligne_picking", "t_historique_ligne_picking_statut", "t_prelevement"],
+  ["?t_journal_mouvement", "?t_detail_journal", "?t_emplacement", "?t_article_conditionnement"],
+  ["t_user", "t_roles", "t_journal_user", "t_notification"]
+];
+
 /* Chaque colonne de mise en page : "table" (du domaine), "~table" (partagée), "?table" (référence), "#vue". */
 const VUES = [
   { nom: "Produits", description: "Catalogue : un article, ses conditionnements et la capacité d'une palette.",
@@ -159,6 +182,12 @@ const VUES = [
   { nom: "Utilisateurs", description: "Comptes, rôles, journal d'activité et notifications.",
     colonnes: [["t_roles"], ["t_user"], ["t_journal_user", "t_notification"],
       ["?t_journal_mouvement", "?t_detail_journal", "?t_emplacement"]], liensUser: true },
+  { nom: "Figure 25a · Référentiels", synthese: true, colonnes: [], plan: PAGE_REFERENTIELS,
+    description: "Page 1/3 : catalogue (produits, conditionnements, palettes) et structure de l'entrepôt (racks, emplacements)." },
+  { nom: "Figure 25b · Opérations de stock", synthese: true, colonnes: [], plan: PAGE_OPERATIONS,
+    description: "Page 2/3 : journaux, mouvements de stock et inventaire. Les tables grises sont des rappels de la page 1 ou 3." },
+  { nom: "Figure 25c · Sortie et utilisateurs", synthese: true, colonnes: [], plan: PAGE_SORTIE,
+    description: "Page 3/3 : commandes, picking, prélèvements, comptes et notifications. Les tables grises sont des rappels des pages 1 ou 2." },
   { nom: "Tout en paysage", synthese: true, colonnes: [],
     description: "Toutes les tables, colonnes et liaisons sur une seule page paysage, une couleur par domaine. Survoler une table isole ses liaisons." }
 ];
@@ -290,9 +319,10 @@ function dessinerBoite(b) {
 
 /* Schéma complet sur une page paysage : toutes les tables, colonnes et liaisons. */
 const COULEURS = {
-  produits: ["Produits", "#dde5d6"], entrepot: ["Entrepôt", "#e5e1d8"], journaux: ["Journaux", "#d5dde8"],
-  entree: ["Entrée et stock", "#d3e2e1"], sortie: ["Sortie et picking", "#ecdcd8"],
-  inventaire: ["Inventaire", "#efe5c9"], users: ["Utilisateurs", "#e0dbe4"]
+  // Couleurs vives, assez foncées pour un titre blanc lisible (contraste >= 4.5:1).
+  produits: ["Produits", "#15803d"], entrepot: ["Entrepôt", "#b45309"], journaux: ["Journaux", "#1d4ed8"],
+  entree: ["Entrée et stock", "#0f766e"], sortie: ["Sortie et picking", "#dc2626"],
+  inventaire: ["Inventaire", "#7c3aed"], users: ["Utilisateurs", "#be185d"]
 };
 const ENCRE = "#222222", FIL = "#7a7a7a";
 const MEMBRES = {
@@ -315,22 +345,35 @@ const PLAN = [
 ];
 const P = { l: 230, ecart: 62, marge: 36, entete: 24, ligne: 17, pas: 6 };
 
-function disposer() {
+/* Un code "?table" est un rappel : la table n'est décrite que par sa clé primaire,
+   sans liaison sortante (son détail figure sur une autre page). */
+const FIGURES = { a: PAGE_REFERENTIELS, b: PAGE_OPERATIONS, c: PAGE_SORTIE };
+const figureDe = nom => Object.keys(FIGURES).find(k => FIGURES[k].flat().includes(nom));
+
+function decrire(code) {
+  const ref = code[0] === "?", nom = ref ? code.slice(1) : code;
+  const cols = (ref ? T[nom].slice(0, 1) : T[nom]).map(colonne).map(c => ref ? { ...c, cible: "" } : c);
+  /* Rappel : clé primaire seule, puis une ligne qui renvoie à la figure où la table est détaillée. */
+  if (ref) cols.push({ nom: "(colonnes : figure 25" + figureDe(nom) + ")", type: "", options: "", cible: "", note: true });
+  return { ref, nom, cols, uniques: ref ? [] : UNIQUES[nom] || [] };
+}
+
+function disposer(plan = PLAN) {
   const t = {};
-  const hauteurs = PLAN.map(pile => pile.reduce((s, n) => s + P.entete + (T[n].length + (UNIQUES[n] || []).length) * P.ligne, 0));
-  const larg = P.marge * 2 + PLAN.length * P.l + (PLAN.length - 1) * P.ecart;
-  const utile = Math.max(...PLAN.map((p, i) => hauteurs[i] + (p.length - 1) * 24));
-  PLAN.forEach((pile, i) => {
+  const piles = plan.map(pile => pile.map(decrire));
+  const hauteurs = piles.map(pile => pile.reduce((s, d) => s + P.entete + (d.cols.length + d.uniques.length) * P.ligne, 0));
+  const larg = P.marge * 2 + plan.length * P.l + (plan.length - 1) * P.ecart;
+  const utile = Math.max(...piles.map((p, i) => hauteurs[i] + (p.length - 1) * 24));
+  piles.forEach((pile, i) => {
     const vide = Math.min(48, (utile - hauteurs[i]) / Math.max(1, pile.length - 1));
     let y = 24;
-    pile.forEach(nom => {
-      const cols = T[nom].map(colonne), uniques = UNIQUES[nom] || [];
-      const haut = P.entete + (cols.length + uniques.length) * P.ligne;
-      t[nom] = { nom, cols, uniques, x: P.marge + i * (P.l + P.ecart), y: Math.round(y), h: haut };
+    pile.forEach(d => {
+      const haut = P.entete + (d.cols.length + d.uniques.length) * P.ligne;
+      t[d.nom] = { ...d, x: P.marge + i * (P.l + P.ecart), y: Math.round(y), h: haut };
       y += haut + vide;
     });
   });
-  return { t, larg, haut: utile + 24 + 56 };
+  return { t, larg, haut: utile + 24 + 76 };
 }
 
 /* Recherche de chemin (A*) sur une grille : les traits contournent les tables.
@@ -444,8 +487,9 @@ function router(plan) {
 const arrondir = p => "M" + p.map(q => q.join(" ")).join("L");
 
 function dessinerComplet() {
-  const plan = disposer(), routes = router(plan);
-  taille = { w: plan.larg, h: Math.max(plan.haut, Math.round(plan.larg / 1.45)) };
+  const page = VUES[vueActive].plan || PLAN;
+  const plan = disposer(page), routes = router(plan);
+  taille = { w: plan.larg, h: VUES[vueActive].plan ? plan.haut : Math.max(plan.haut, Math.round(plan.larg / 1.45)) };
   const bouts = new Map();
   const etiquette = (x, y, sens, texte, couleur) =>
     '<text x="' + (x + sens * 3) + '" y="' + (y - 3) + '" text-anchor="' + (sens > 0 ? "start" : "end") +
@@ -466,15 +510,21 @@ function dessinerComplet() {
   const parents = [...bouts.values()].map(b => etiquette(b.x, b.y, b.sens, [...b.v].sort().reverse().join(" / "), b.couleur)).join("");
 
   const boitesSvg = Object.values(plan.t).map(b => {
-    const couleur = COULEURS[domaineDe(b.nom)][1], vue = b.nom.startsWith("v_");
+    const ref = b.ref, couleur = ref ? "#e6e9ec" : COULEURS[domaineDe(b.nom)][1], vue = b.nom.startsWith("v_");
+    const encre = ref ? "#415364" : "#ffffff", trait = ref ? "#8b99a8" : "#4a4a4a";
     let s = '<g class="carte" data-nom="' + b.nom + '" transform="translate(' + b.x + " " + b.y + ')">' +
       '<rect width="' + P.l + '" height="' + b.h + '" fill="#ffffff"/>' +
       '<rect width="' + P.l + '" height="' + P.entete + '" fill="' + couleur + '"/>' +
-      '<line x1="0" y1="' + P.entete + '" x2="' + P.l + '" y2="' + P.entete + '" stroke="#4a4a4a" stroke-width="0.8"/>' +
-      '<rect width="' + P.l + '" height="' + b.h + '" fill="none" stroke="#4a4a4a" stroke-width="0.8"' + (vue ? ' stroke-dasharray="5 3"' : "") + "/>" +
-      '<text x="8" y="16.5" font-size="' + (b.nom.length > 30 ? 11 : 12.5) + '" font-weight="700" fill="' + ENCRE + '">' + b.nom + (vue ? " (vue)" : "") + "</text>";
+      '<line x1="0" y1="' + P.entete + '" x2="' + P.l + '" y2="' + P.entete + '" stroke="' + trait + '" stroke-width="0.8"/>' +
+      '<rect width="' + P.l + '" height="' + b.h + '" fill="none" stroke="' + trait + '" stroke-width="0.8"' + (vue || ref ? ' stroke-dasharray="5 3"' : "") + "/>" +
+      '<text x="8" y="16.5" font-size="' + (b.nom.length > 30 ? 11 : 12.5) + '" font-weight="700" fill="' + encre + '">' + b.nom + (vue ? " (vue)" : "") + (ref ? " (suite)" : "") + "</text>";
     b.cols.forEach((c, i) => {
       const y = P.entete + i * P.ligne, pk = c.options.includes("p");
+      if (c.note) {
+        s += '<line x1="1" y1="' + y + '" x2="' + (P.l - 1) + '" y2="' + y + '" stroke="#e8e8e8"/>' +
+          '<text x="8" y="' + (y + 12.5) + '" font-size="10.5" font-style="italic" fill="#667482">' + c.nom + "</text>";
+        return;
+      }
       const badge = pk ? "PK" : c.cible ? "FK" : c.options.includes("u") ? "U" : "";
       const nom = c.nom + (c.options.includes("n") && !pk ? " *" : "");
       const teinte = "#555555";
@@ -492,14 +542,19 @@ function dessinerComplet() {
   }).join("");
 
   let x = P.marge;
-  const bas = taille.h - 16;
+  const bas = taille.h - 14, haut = bas - 20;
+  const presents = new Set(Object.values(plan.t).filter(b => !b.ref).map(b => domaineDe(b.nom)));
   let legende = "";
-  Object.values(COULEURS).forEach(([titre, couleur]) => {
-    legende += '<rect x="' + x + '" y="' + (bas - 10) + '" width="16" height="12" fill="' + couleur + '" stroke="#4a4a4a" stroke-width="0.6"/>' +
-      '<text x="' + (x + 22) + '" y="' + bas + '" font-size="12" fill="#18212a">' + titre + "</text>";
+  Object.entries(COULEURS).filter(([k]) => presents.has(k)).forEach(([, [titre, couleur]]) => {
+    legende += '<rect x="' + x + '" y="' + (haut - 10) + '" width="16" height="12" fill="' + couleur + '" stroke="#4a4a4a" stroke-width="0.6"/>' +
+      '<text x="' + (x + 22) + '" y="' + haut + '" font-size="12" fill="#18212a">' + titre + "</text>";
     x += titre.length * 6.6 + 46;
   });
-  legende += '<text x="' + (taille.w - P.marge) + '" y="' + bas + '" text-anchor="end" font-size="11" fill="#415364">PK : clé primaire ; FK : clé étrangère ; U : unique ; * : obligatoire</text>';
+  if (Object.values(plan.t).some(b => b.ref)) {
+    legende += '<rect x="' + x + '" y="' + (haut - 10) + '" width="16" height="12" fill="#e6e9ec" stroke="#8b99a8" stroke-width="0.8" stroke-dasharray="3 2"/>' +
+      '<text x="' + (x + 22) + '" y="' + haut + '" font-size="12" fill="#18212a">Rappel : table décrite sur une autre figure</text>';
+  }
+  legende += '<text x="' + P.marge + '" y="' + bas + '" font-size="11" fill="#415364">PK : clé primaire ; FK : clé étrangère ; U : unique ; * : obligatoire ; contour pointillé : vue</text>';
 
   zone.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + taille.w + " " + taille.h + '" width="' + taille.w * zoom +
     '" height="' + taille.h * zoom + '" font-family="Helvetica, Arial, sans-serif"><rect width="' + taille.w + '" height="' + taille.h +
