@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { getAccessToken } from "../services/authService";
-import Button from "../components/Button";
-import Panel from "../components/Panel";
+import { getAccessToken } from "../../services/authService";
+import Button from "../../components/Button";
+import Panel from "../../components/Panel";
 
 const initialTypeConditionnementState = {
   nomConditionnement: "",

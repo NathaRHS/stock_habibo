@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { creerRackComplet } from "../services/entrepotService";
 import "./css/CreateRack.css";
+import Sidebar from "../components/Sidebar";
 
 function CreationRack() {
   const { lastRack } = useParams();
@@ -45,44 +46,57 @@ function CreationRack() {
   }
 
   return (
-    <>
-      <div className="resume">
-        <h1>Nom du rack bientôt créé : rack {prochainNom}</h1>
-      </div>
-      <form onSubmit={creer}>
-        <input
-          type="number"
-          min="1"
-          max="20"
-          value={niveaux}
-          placeholder="nombre de niveau"
-          onChange={(e) => setNiveaux(Number(e.target.value))}
-        />
-        <input
-          type="number"
-          min="1"
-          max="30"
-          onChange={(e) => setParNiveau(Number(e.target.value))}
-          value={parNiveau}
-          placeholder="nombre d'emplacement par niveau"
-        />
-        <button type="submit" disabled={enCours}>
-          {enCours ? "Création…" : "Créer le rack"}
-        </button>
-        {erreur && <p role="alert">{erreur}</p>}
-      </form>
-      <div>
-        <p>Prévisualisation des racks  : {total}</p>
-        <div className="listes" style={{ "--colonnes": parNiveau }}>
-          {Array.from({ length: total }, (_, i) => (
-            <div className="case" key={i}>
-              {prochainNom}
-              {String(i + 1).padStart(3, "0")}
-            </div>
-          ))}
+    <div className="creation-shell">
+      <Sidebar />
+      <main className="creation-page">
+        <h1>Nouveau rack : {prochainNom}</h1>
+
+        <div className="creation-carte">
+          <form className="creation-formulaire" onSubmit={creer}>
+            <label>
+              Nombre de niveaux
+              <input
+                type="number"
+                min="1"
+                max="20"
+                value={niveaux}
+                onChange={(e) => setNiveaux(Number(e.target.value))}
+              />
+            </label>
+            <label>
+              Emplacements par niveau
+              <input
+                type="number"
+                min="1"
+                max="30"
+                value={parNiveau}
+                onChange={(e) => setParNiveau(Number(e.target.value))}
+              />
+            </label>
+            <button type="submit" disabled={enCours}>
+              {enCours ? "Création…" : "Créer le rack"}
+            </button>
+          </form>
+          {erreur && (
+            <p className="creation-erreur" role="alert">
+              {erreur}
+            </p>
+          )}
         </div>
-      </div>
-    </>
+
+        <div className="creation-carte">
+          <h2>Aperçu : {total} emplacement(s)</h2>
+          <div className="listes" style={{ "--colonnes": parNiveau }}>
+            {Array.from({ length: total }, (_, i) => (
+              <div className="case" key={i}>
+                {prochainNom}
+                {String(i + 1).padStart(3, "0")}
+              </div>
+            ))}
+          </div>
+        </div>
+      </main>
+    </div>
   );
 }
 export default CreationRack;

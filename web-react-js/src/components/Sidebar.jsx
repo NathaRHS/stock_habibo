@@ -89,19 +89,6 @@ function Sidebar() {
             </NavLink>
           ))}
         </div>
-
-        {!estAuditeur && (
-        <div className="content">
-          <p className="content-title">Optimisation</p>
-          {optimisationItems.map((item) => (
-            <button className="sidebar-link sidebar-link--disabled" disabled key={item.label} title="Fonctionnalité à venir" type="button">
-              <item.icon size={18} aria-hidden="true" />
-              {item.label}
-              <span className="sidebar-soon">Bientôt</span>
-            </button>
-          ))}
-        </div>
-        )}
       </nav>
 
       <div className="sidebar-footer">

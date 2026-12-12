@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { getAccessToken } from "../services/authService";
-import Button from "../components/Button";
+import { getAccessToken } from "../../services/authService";
+import Button from "../../components/Button";
 
 const initialTypeMouvementJournalState = {
   nomTypeMouvement: "",

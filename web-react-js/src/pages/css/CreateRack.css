@@ -1,14 +1,91 @@
-.listes {
-  display: grid;
-  grid-template-columns: repeat(var(--colonnes), 80px);
-  grid-auto-rows: 90px;
-  gap: 12px;
-  width: 10%;
+/* Barre latérale à gauche, contenu à droite. */
+.creation-shell {
+  display: flex;
+  min-height: 100vh;
+}
+.creation-page {
+  flex: 1;
+  min-width: 0;
+  padding: 32px 40px;
+}
+.creation-page h1 {
+  font-size: 30px;
+  font-weight: 600;
+  margin-bottom: 22px;
 }
 
-.case {
-  padding: 25px;
+/* Cartes blanches : le formulaire et l'aperçu. */
+.creation-carte {
+  background: #fff;
+  border: 1px solid #e5e9f0;
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+
+/* Les deux champs et le bouton, alignés en bas. */
+.creation-formulaire {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+}
+.creation-formulaire label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.creation-formulaire input {
+  width: 220px;
+  height: 36px;
+  padding: 0 12px;
   border: 1px solid #d0d7e2;
   border-radius: 8px;
-  text-align: center;
+  font-size: 14px;
+}
+.creation-formulaire button {
+  height: 36px;
+  padding: 0 18px;
+  color: #fff;
+  background: var(--color-primary);
+  border: 0;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.creation-formulaire button:hover {
+  background: var(--color-primary-hover);
+}
+.creation-formulaire button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.creation-erreur {
+  color: #b3424d;
+  margin-top: 12px;
+}
+
+/* Aperçu : --colonnes = nombre d'emplacements par niveau. */
+.creation-carte h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+.listes {
+  display: grid;
+  grid-template-columns: repeat(var(--colonnes), 72px);
+  grid-auto-rows: 64px;
+  gap: 10px;
+  overflow-x: auto;
+}
+.case {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #d0d7e2;
+  border-radius: 8px;
+  font-size: 13px;
 }

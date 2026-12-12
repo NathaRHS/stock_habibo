@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getAccessToken } from "../services/authService";
+import { getAccessToken } from "../../services/authService";
 import { Link } from "react-router-dom";
 import { PackageOpen } from "lucide-react";
-import Button from "../components/Button";
-import PageLayout from "../components/PageLayout";
-import Panel from "../components/Panel";
-import "./css/CreatePaletteConditionnement.css";
+import Button from "../../components/Button";
+import PageLayout from "../../components/PageLayout";
+import Panel from "../../components/Panel";
+import "../css/CreatePaletteConditionnement.css";
 
 const initialForm = {
   articleConditionnementId: "",

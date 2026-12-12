@@ -333,7 +333,7 @@ function Inventaire() {
           <div className="inventory-control">
             <section className="inventory-panel">
               <header className="inventory-panel-head">
-                <div>
+                <div className="left-cc">
                   <h2>Cartographie du comptage</h2>
                   <p>
                     Sélectionnez un emplacement pour consulter son résultat.
@@ -468,7 +468,7 @@ function Inventaire() {
                 <p className="inventory-note">Sélectionnez un emplacement.</p>
               )}
               <button
-                className="redaction"
+                className={ligneSelectionnee ? "redaction redaction-active" : "redaction"}
                 disabled={inventaire.statut === "EN COURS"}
                 onClick={() =>
                   navigate(`/recapitulatif/${inventaire?.journalId}`)

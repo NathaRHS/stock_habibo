@@ -11,13 +11,13 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import Button from "../components/Button";
-import PdfViewer from "../components/PdfViewer";
-import Sidebar from "../components/Sidebar";
-import VignetteArticle from "../components/VignetteArticle";
-import { getAccessToken } from "../services/authService";
-import "../components/PageLayout.css";
-import "./css/CreateCommande.css";
+import Button from "../../components/Button";
+import PdfViewer from "../../components/PdfViewer";
+import Sidebar from "../../components/Sidebar";
+import VignetteArticle from "../../components/VignetteArticle";
+import { getAccessToken } from "../../services/authService";
+import "../../components/PageLayout.css";
+import "../css/CreateCommande.css";
 
 const extraireNomFichier = (chemin) =>
   String(chemin ?? "")

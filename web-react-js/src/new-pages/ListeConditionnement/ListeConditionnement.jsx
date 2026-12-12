@@ -12,7 +12,7 @@ import { getAccessToken } from "../../services/authService";
 import Sidebar from "../../components/Sidebar";
 import Modal from "../../components/Modal";
 import VignetteArticle from "../../components/VignetteArticle";
-import CreateArticleConditionnement from "../../pages/CreateArticleConditionnement";
+import CreateArticleConditionnement from "../../pages/creations/CreateArticleConditionnement";
 // Même feuille de style que la liste des journaux : le rendu est identique.
 import styles from "../ListeJournal/ListeJournal.module.css";
 

@@ -1,63 +1,43 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { NavLink } from "react-router-dom";
 import {
   ArrowDown,
   ArrowUp,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronsUpDown,
-  Pencil,
-  Plus,
+  MoreHorizontal,
   Search,
-  Trash2,
 } from "lucide-react";
 import { getAccessToken } from "../../services/authService";
+import { verifierPhoto } from "../../utils/photo";
 import Sidebar from "../../components/Sidebar";
 import CreateArticleModal from "../../components/CreateArticleModal";
 import VignetteArticle from "../../components/VignetteArticle";
-import CodeBarres from "./CodeBarres";
-import styles from "./ListeArticle.module.css";
+// Même feuille de style que la liste des journaux : le rendu est identique.
+import styles from "../ListeJournal/ListeJournal.module.css";
 
-// La maquette montre 5 lignes par page ; à changer ici seulement.
-const TAILLE_PAGE = 5;
+const PAGE = 10;
 
 const normaliser = (valeur) =>
   String(valeur ?? "")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
+    .replace(/[_-]+/g, " ")
     .trim()
     .toUpperCase();
 
-// Valeur de chaque colonne triable.
-const VALEURS_TRI = {
-  id: (article) => article.id,
+const formaterContenance = (article) =>
+  article.contenanceValeur != null && article.nomUnite
+    ? `${Number(article.contenanceValeur).toLocaleString("fr-FR", { maximumFractionDigits: 3 })} ${article.nomUnite}`
+    : "";
+
+const TRIS = {
   nom: (article) => normaliser(article.nomArticle),
   codeBar: (article) => String(article.codeBar ?? ""),
   typeProduit: (article) => normaliser(article.typeProduit),
+  conditionnement: (article) => normaliser(article.nomConditionnement),
+  societe: (article) => normaliser(article.nomSociete),
 };
-
-// Choix du menu « Filtrer par » : un tri tout fait.
-const TRIS_PREDEFINIS = [
-  { valeur: "id:-1", label: "Récent" },
-  { valeur: "id:1", label: "Ancien" },
-  { valeur: "nom:1", label: "Nom A → Z" },
-  { valeur: "nom:-1", label: "Nom Z → A" },
-];
-
-// 1 … 4 5 6 … 59 : la première, la dernière et les voisines de la page courante.
-function pagesAffichees(courante, total) {
-  const numeros = new Set([1, total, courante - 1, courante, courante + 1]);
-  const triees = [...numeros].filter((numero) => numero >= 1 && numero <= total).sort((a, b) => a - b);
-
-  const resultat = [];
-  triees.forEach((numero, index) => {
-    if (index > 0 && numero - triees[index - 1] > 1) resultat.push("…");
-    resultat.push(numero);
-  });
-  return resultat;
-}
-
-const echapperCsv = (valeur) => `"${String(valeur ?? "").replaceAll('"', '""')}"`;
 
 async function lireMessageErreur(response, parDefaut) {
   const contenu = await response.text();
@@ -70,48 +50,34 @@ async function lireMessageErreur(response, parDefaut) {
   }
 }
 
-function EnTeteTriable({ cle, tri, onTri, children }) {
-  const actif = tri.cle === cle;
-  const Icone = !actif ? ChevronsUpDown : tri.sens === 1 ? ArrowUp : ArrowDown;
-  return (
-    <th aria-sort={!actif ? "none" : tri.sens === 1 ? "ascending" : "descending"}>
-      <button className={styles.triBouton} onClick={() => onTri(cle)} type="button">
-        {children}
-        <Icone aria-hidden="true" size={14} />
-      </button>
-    </th>
-  );
-}
-
 /**
- * Nouvelle version (test) de la liste des articles, d'après la maquette du
- * designer. Servie sous /new/articles ; l'ancienne page reste sur /article.
+ * Nouvelle version (test) de la liste des articles, avec la mise en page de la
+ * liste des journaux. Servie sous /new/2/articles ; les autres pages restent en place.
  */
 function ListeArticle() {
   const springUrl = import.meta.env.VITE_SPRING_URL;
+  const token = getAccessToken();
   const [articles, setArticles] = useState([]);
-  // Type de conditionnement de chaque article (id de l'article -> nom).
   const [conditionnements, setConditionnements] = useState(new Map());
-  const [chargement, setChargement] = useState(true);
-  const [erreur, setErreur] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [type, setType] = useState("TOUS");
+  const [societe, setSociete] = useState("");
   const [recherche, setRecherche] = useState("");
-  const [tri, setTri] = useState({ cle: "id", sens: -1 });
-  const [page, setPage] = useState(1);
+  const [tri, setTri] = useState({ cle: null, sens: 1 });
+  const [visibles, setVisibles] = useState(PAGE);
   const [modalOuvert, setModalOuvert] = useState(false);
-
-  // Augmenté pour recharger la liste (après une création ou une suppression).
+  // Article de départ quand on ajoute une variante (null = nouvel article).
+  const [articleBase, setArticleBase] = useState(null);
+  // Augmenté pour recharger la liste (après une création, une photo ou une suppression).
   const [version, setVersion] = useState(0);
   const recharger = () => setVersion((actuelle) => actuelle + 1);
-
-  const connecte = Boolean(getAccessToken());
 
   useEffect(() => {
     const controller = new AbortController();
 
     async function charger() {
-      const token = getAccessToken();
       if (!token) return;
-
       try {
         const options = {
           headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
@@ -139,108 +105,115 @@ function ListeArticle() {
 
         setArticles(listeArticles);
         setConditionnements(parArticle);
-        setErreur("");
+        setError("");
       } catch (cause) {
         if (cause.name !== "AbortError") {
-          setErreur(cause instanceof Error ? cause.message : "Chargement impossible.");
+          setError(cause instanceof Error ? cause.message : "Chargement impossible.");
         }
       } finally {
-        if (!controller.signal.aborted) setChargement(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
     charger();
     return () => controller.abort();
-  }, [springUrl, version]);
+  }, [springUrl, token, version]);
 
-  // Une ligne = un article + son type de conditionnement.
+  // Un article + son type de conditionnement.
   const lignes = useMemo(
-    () =>
-      articles.map((article) => ({
-        ...article,
-        nomConditionnement: conditionnements.get(article.id) ?? "",
-      })),
+    () => articles.map((article) => ({ ...article, nomConditionnement: conditionnements.get(article.id) ?? "" })),
     [articles, conditionnements],
+  );
+
+  const types = useMemo(() => {
+    const compte = new Map();
+    lignes.forEach((ligne) => {
+      const cle = normaliser(ligne.typeProduit) || "AUTRE";
+      compte.set(cle, (compte.get(cle) ?? 0) + 1);
+    });
+    return [...compte.entries()];
+  }, [lignes]);
+
+  const societes = useMemo(
+    () => [...new Set(lignes.map((ligne) => ligne.nomSociete).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")),
+    [lignes],
   );
 
   const resultats = useMemo(() => {
     const texte = normaliser(recherche);
-    const filtrees = texte
-      ? lignes.filter((ligne) =>
-          normaliser(
-            [ligne.id, ligne.nomArticle, ligne.codeBar, ligne.typeProduit, ligne.nomConditionnement, ligne.nomSociete].join(" "),
-          ).includes(texte),
-        )
-      : lignes;
-
-    const valeur = VALEURS_TRI[tri.cle];
-    return [...filtrees].sort((a, b) => {
+    const filtres = lignes.filter((ligne) => {
+      if (type !== "TOUS" && (normaliser(ligne.typeProduit) || "AUTRE") !== type) return false;
+      if (societe && ligne.nomSociete !== societe) return false;
+      if (!texte) return true;
+      return normaliser(
+        [ligne.id, ligne.nomArticle, ligne.codeBar, ligne.typeProduit, ligne.nomConditionnement, ligne.nomSociete].join(" "),
+      ).includes(texte);
+    });
+    if (!tri.cle) return filtres;
+    const valeur = TRIS[tri.cle];
+    return [...filtres].sort((a, b) => {
       const va = valeur(a);
       const vb = valeur(b);
       return (va > vb ? 1 : va < vb ? -1 : 0) * tri.sens;
     });
-  }, [lignes, recherche, tri]);
+  }, [lignes, type, societe, recherche, tri]);
 
-  const totalPages = Math.max(1, Math.ceil(resultats.length / TAILLE_PAGE));
-  const pageCourante = Math.min(page, totalPages);
-  const lignesVisibles = resultats.slice((pageCourante - 1) * TAILLE_PAGE, pageCourante * TAILLE_PAGE);
-
-  const trierColonne = (cle) => {
-    setTri((actuel) => (actuel.cle === cle ? { cle, sens: actuel.sens * -1 } : { cle, sens: 1 }));
-    setPage(1);
+  const trier = (cle) => {
+    setTri((actuel) =>
+      actuel.cle !== cle ? { cle, sens: 1 } : actuel.sens === 1 ? { cle, sens: -1 } : { cle: null, sens: 1 },
+    );
   };
 
-  const choisirTri = (valeur) => {
-    const [cle, sens] = valeur.split(":");
-    setTri({ cle, sens: Number(sens) });
-    setPage(1);
+  const avecReset = (setter) => (valeur) => {
+    setter(valeur);
+    setVisibles(PAGE);
+  };
+  const choisirType = avecReset(setType);
+  const choisirSociete = avecReset(setSociete);
+  const rechercher = avecReset(setRecherche);
+
+  const ouvrirNouvelArticle = () => {
+    setArticleBase(null);
+    setModalOuvert(true);
   };
 
-  const rechercher = (valeur) => {
-    setRecherche(valeur);
-    setPage(1);
+  const ouvrirVariante = (article) => {
+    setArticleBase(article);
+    setModalOuvert(true);
   };
 
-  const valeurTri = `${tri.cle}:${tri.sens}`;
-  const triPredefini = TRIS_PREDEFINIS.some((choix) => choix.valeur === valeurTri);
-
-  // Exporte toute la liste filtrée (pas seulement la page affichée).
-  const exporter = () => {
-    const entetes = ["ID", "Article", "Code-barres", "Type de produit", "Type de conditionnement", "Société"];
-    const corps = resultats.map((ligne) => [
-      ligne.id,
-      ligne.nomArticle,
-      ligne.codeBar,
-      ligne.typeProduit,
-      ligne.nomConditionnement,
-      ligne.nomSociete,
-    ]);
-    const contenu = [entetes, ...corps].map((ligne) => ligne.map(echapperCsv).join(";")).join("\r\n");
-
-    // BOM : Excel lit alors correctement les accents.
-    const fichier = new Blob([String.fromCharCode(0xfeff), contenu], { type: "text/csv;charset=utf-8" });
-    const adresse = URL.createObjectURL(fichier);
-    const lien = document.createElement("a");
-    lien.href = adresse;
-    lien.download = "articles.csv";
-    document.body.appendChild(lien);
-    lien.click();
-    lien.remove();
-    URL.revokeObjectURL(adresse);
-  };
-
-  const supprimer = async (ligne) => {
-    if (!window.confirm(`Supprimer l'article « ${ligne.nomArticle} » ? Cette action est définitive.`)) return;
-
-    const token = getAccessToken();
-    if (!token) {
-      setErreur("Votre session a expiré. Reconnectez-vous.");
+  // Ajoute ou remplace la photo d'un article existant (PUT /articles/{id}/photo).
+  const changerPhoto = async (id, fichier) => {
+    const message = verifierPhoto(fichier);
+    if (!fichier || message) {
+      if (message) setError(message);
       return;
     }
 
     try {
-      setErreur("");
-      const response = await fetch(`${springUrl}/articles/${ligne.id}`, {
+      setError("");
+      const formulaire = new FormData();
+      formulaire.append("photo", fichier);
+      const response = await fetch(`${springUrl}/articles/${id}/photo`, {
+        method: "PUT",
+        headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+        body: formulaire,
+      });
+      if (!response.ok) {
+        throw new Error(await lireMessageErreur(response, `Envoi impossible (${response.status}).`));
+      }
+      recharger();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Impossible d'enregistrer la photo.");
+    }
+  };
+
+  const supprimer = async (article) => {
+    if (!window.confirm(`Supprimer l'article « ${article.nomArticle} » ? Cette action est définitive.`)) return;
+
+    try {
+      setError("");
+      const response = await fetch(`${springUrl}/articles/${article.id}`, {
         method: "DELETE",
         headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
       });
@@ -249,44 +222,72 @@ function ListeArticle() {
       }
       recharger();
     } catch (cause) {
-      setErreur(cause instanceof Error ? cause.message : "Suppression impossible.");
+      setError(cause instanceof Error ? cause.message : "Suppression impossible.");
     }
   };
 
-  // Sans jeton, rien n'est chargé : on le dit au lieu d'attendre indéfiniment.
-  const messageErreur = connecte ? erreur : "Connectez-vous pour consulter les articles.";
-  const enChargement = chargement && connecte;
-
-  const premier = resultats.length === 0 ? 0 : (pageCourante - 1) * TAILLE_PAGE + 1;
-  const dernier = Math.min(pageCourante * TAILLE_PAGE, resultats.length);
+  const messageErreur = token ? error : "Connectez-vous pour consulter les articles.";
+  const enChargement = loading && Boolean(token);
 
   return (
     <div className={styles.shell}>
       <Sidebar />
       <main className={styles.page}>
         <header className={styles.heading}>
-          <h1>Gestion des articles</h1>
-          <p>Gérez les articles et leurs propriétés.</p>
+          <h1>Articles</h1>
+          <button className={styles.primary} onClick={ouvrirNouvelArticle} type="button">
+            Nouvel article
+          </button>
         </header>
 
-        <div className={styles.actions}>
-          <button className={styles.primary} onClick={() => setModalOuvert(true)} type="button">
-            <Plus aria-hidden="true" size={16} />
-            Ajouter un article
-          </button>
-          <button
-            className={styles.secondary}
-            disabled={resultats.length === 0}
-            onClick={exporter}
-            type="button"
-          >
-            Exporter
-          </button>
-        </div>
+        <nav className={styles.tabs} aria-label="Sections">
+          <NavLink end to="/new/2/articles">
+            Tous les articles
+          </NavLink>
+          <NavLink to="/new/2/conditionnements">Conditionnements</NavLink>
+          <NavLink to="/type-conditionnement">Types de conditionnement</NavLink>
+          <NavLink to="/palettes-conditionnements/create">Capacités palettes</NavLink>
+          <NavLink to="/new/referentiels">Référentiels</NavLink>
+        </nav>
 
         <div className={styles.toolbar}>
+          <div className={styles.filters}>
+            <div className={styles.segmented} role="group" aria-label="Type de produit">
+              <button
+                className={type === "TOUS" ? styles.segmentActive : undefined}
+                onClick={() => choisirType("TOUS")}
+                type="button"
+              >
+                Tous <span>{lignes.length}</span>
+              </button>
+              {types.map(([cle, nombre]) => (
+                <button
+                  className={type === cle ? styles.segmentActive : undefined}
+                  key={cle}
+                  onClick={() => choisirType(cle)}
+                  type="button"
+                >
+                  {cle.charAt(0) + cle.slice(1).toLowerCase()} <span>{nombre}</span>
+                </button>
+              ))}
+            </div>
+
+            <label className={styles.select}>
+              <span className={styles.srOnly}>Filtrer par société</span>
+              <select onChange={(event) => choisirSociete(event.target.value)} value={societe}>
+                <option value="">Société</option>
+                {societes.map((nom) => (
+                  <option key={nom} value={nom}>
+                    {nom}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={18} aria-hidden="true" />
+            </label>
+          </div>
+
           <label className={styles.search}>
-            <Search aria-hidden="true" size={18} />
+            <Search size={18} aria-hidden="true" />
             <input
               aria-label="Rechercher un article"
               onChange={(event) => rechercher(event.target.value)}
@@ -294,23 +295,6 @@ function ListeArticle() {
               type="search"
               value={recherche}
             />
-          </label>
-
-          <label className={styles.select}>
-            <span className={styles.srOnly}>Trier les articles</span>
-            <select onChange={(event) => choisirTri(event.target.value)} value={triPredefini ? valeurTri : "colonne"}>
-              {!triPredefini && (
-                <option disabled value="colonne">
-                  Filtrer par : colonne
-                </option>
-              )}
-              {TRIS_PREDEFINIS.map((choix) => (
-                <option key={choix.valeur} value={choix.valeur}>
-                  Filtrer par : {choix.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown aria-hidden="true" size={18} />
           </label>
         </div>
 
@@ -324,131 +308,204 @@ function ListeArticle() {
           <table className={styles.table}>
             <thead>
               <tr>
-                <th>ID</th>
-                <EnTeteTriable cle="nom" onTri={trierColonne} tri={tri}>
-                  Produit
+                <EnTeteTriable cle="nom" tri={tri} onTri={trier}>
+                  Article
                 </EnTeteTriable>
-                <EnTeteTriable cle="codeBar" onTri={trierColonne} tri={tri}>
+                <EnTeteTriable cle="codeBar" tri={tri} onTri={trier}>
                   Code-barres
                 </EnTeteTriable>
-                <EnTeteTriable cle="typeProduit" onTri={trierColonne} tri={tri}>
+                <EnTeteTriable cle="typeProduit" tri={tri} onTri={trier}>
                   Type de produit
                 </EnTeteTriable>
-                <th>Type de conditionnement</th>
-                <th className={styles.actionsEntete}>Action</th>
+                <EnTeteTriable cle="conditionnement" tri={tri} onTri={trier}>
+                  Conditionnement
+                </EnTeteTriable>
+                <EnTeteTriable cle="societe" tri={tri} onTri={trier}>
+                  Société
+                </EnTeteTriable>
+                <th aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
               {enChargement ? (
                 <tr>
-                  <td className={styles.vide} colSpan={6}>
+                  <td className={styles.empty} colSpan={6}>
                     Chargement des articles…
                   </td>
                 </tr>
-              ) : lignesVisibles.length === 0 ? (
+              ) : resultats.length === 0 ? (
                 <tr>
-                  <td className={styles.vide} colSpan={6}>
-                    Aucun article ne correspond à la recherche.
+                  <td className={styles.empty} colSpan={6}>
+                    Aucun article ne correspond à ces filtres.
                   </td>
                 </tr>
               ) : (
-                lignesVisibles.map((ligne) => (
-                  <tr key={ligne.id}>
-                    <td className={styles.identifiant}>#{ligne.id}</td>
-                    <td>
-                      <div className={styles.produit}>
-                        <VignetteArticle nom={ligne.nomArticle} photoUrl={ligne.photoUrl} taille={32} />
-                        <div>
-                          <strong>{ligne.nomArticle}</strong>
-                          {ligne.nomSociete && <small>{ligne.nomSociete}</small>}
-                        </div>
-                      </div>
-                    </td>
-                    <td>
-                      <CodeBarres code={ligne.codeBar} />
-                    </td>
-                    <td>{ligne.typeProduit}</td>
-                    <td>{ligne.nomConditionnement || "—"}</td>
-                    <td>
-                      <div className={styles.iconeActions}>
-                        {/* Pas encore de formulaire de modification dans l'application. */}
-                        <button
-                          aria-label={`Modifier ${ligne.nomArticle} (bientôt disponible)`}
-                          className={styles.modifier}
-                          disabled
-                          title="Modification bientôt disponible"
-                          type="button"
-                        >
-                          <Pencil aria-hidden="true" size={18} />
-                        </button>
-                        <button
-                          aria-label={`Supprimer ${ligne.nomArticle}`}
-                          className={styles.supprimer}
-                          onClick={() => supprimer(ligne)}
-                          title="Supprimer"
-                          type="button"
-                        >
-                          <Trash2 aria-hidden="true" size={18} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
+                resultats.slice(0, visibles).map((article) => (
+                  <LigneArticle
+                    article={article}
+                    key={article.id}
+                    onPhoto={changerPhoto}
+                    onSupprimer={supprimer}
+                    onVariante={ouvrirVariante}
+                  />
                 ))
               )}
             </tbody>
           </table>
         </div>
 
-        <footer className={styles.pied}>
-          <span>
-            {resultats.length === 0
-              ? "Aucun article"
-              : `Articles ${premier}–${dernier} sur ${resultats.length}`}
-          </span>
-
-          <nav aria-label="Pagination" className={styles.pagination}>
-            <button
-              aria-label="Page précédente"
-              disabled={pageCourante === 1}
-              onClick={() => setPage(pageCourante - 1)}
-              type="button"
-            >
-              <ChevronLeft aria-hidden="true" size={16} />
-            </button>
-            {pagesAffichees(pageCourante, totalPages).map((numero, index) =>
-              numero === "…" ? (
-                <span className={styles.ellipse} key={`ellipse-${index}`}>
-                  …
-                </span>
-              ) : (
-                <button
-                  aria-current={numero === pageCourante ? "page" : undefined}
-                  className={numero === pageCourante ? styles.pageActive : undefined}
-                  key={numero}
-                  onClick={() => setPage(numero)}
-                  type="button"
-                >
-                  {numero}
-                </button>
-              ),
-            )}
-            <button
-              aria-label="Page suivante"
-              disabled={pageCourante === totalPages}
-              onClick={() => setPage(pageCourante + 1)}
-              type="button"
-            >
-              <ChevronRight aria-hidden="true" size={16} />
-            </button>
-          </nav>
-        </footer>
+        {!enChargement && resultats.length > visibles && (
+          <button className={styles.loadMore} onClick={() => setVisibles((n) => n + PAGE)} type="button">
+            Afficher plus
+            <ChevronDown size={18} aria-hidden="true" />
+          </button>
+        )}
       </main>
 
       <CreateArticleModal
+        articleBase={articleBase}
         isOpen={modalOuvert}
         onClose={() => setModalOuvert(false)}
         onCreated={recharger}
       />
+    </div>
+  );
+}
+
+function EnTeteTriable({ cle, tri, onTri, children }) {
+  const actif = tri.cle === cle;
+  const Icone = !actif ? ChevronsUpDown : tri.sens === 1 ? ArrowUp : ArrowDown;
+  return (
+    <th aria-sort={!actif ? "none" : tri.sens === 1 ? "ascending" : "descending"}>
+      <button className={styles.sortButton} onClick={() => onTri(cle)} type="button">
+        {children}
+        <Icone size={14} aria-hidden="true" />
+      </button>
+    </th>
+  );
+}
+
+function LigneArticle({ article, onPhoto, onSupprimer, onVariante }) {
+  const contenance = formaterContenance(article);
+
+  return (
+    <tr>
+      <td>
+        <div className={styles.identity}>
+          <VignetteArticle nom={article.nomArticle} photoUrl={article.photoUrl} taille={36} />
+          <div>
+            <strong>{article.nomArticle}</strong>
+            <small>
+              {contenance ? `${contenance} · ` : ""}#{article.id}
+            </small>
+          </div>
+        </div>
+      </td>
+      <td className={styles.number}>{article.codeBar || <span className={styles.muted}>--</span>}</td>
+      <td>
+        <span className={`${styles.badge} ${styles.neutral}`}>{article.typeProduit || "—"}</span>
+      </td>
+      <td>{article.nomConditionnement || <span className={styles.muted}>--</span>}</td>
+      <td>
+        {article.nomSociete ? (
+          <span className={styles.primaryText}>{article.nomSociete}</span>
+        ) : (
+          <span className={styles.muted}>--</span>
+        )}
+      </td>
+      <td className={styles.actionsCell}>
+        <MenuActions article={article} onPhoto={onPhoto} onSupprimer={onSupprimer} onVariante={onVariante} />
+      </td>
+    </tr>
+  );
+}
+
+function MenuActions({ article, onPhoto, onSupprimer, onVariante }) {
+  const [ouvert, setOuvert] = useState(false);
+  const ref = useRef(null);
+  const champPhoto = useRef(null);
+
+  useEffect(() => {
+    if (!ouvert) return undefined;
+    const fermer = (event) => {
+      if (!ref.current?.contains(event.target)) setOuvert(false);
+    };
+    const echap = (event) => event.key === "Escape" && setOuvert(false);
+    document.addEventListener("mousedown", fermer);
+    document.addEventListener("keydown", echap);
+    return () => {
+      document.removeEventListener("mousedown", fermer);
+      document.removeEventListener("keydown", echap);
+    };
+  }, [ouvert]);
+
+  return (
+    <div className={styles.menu} ref={ref}>
+      <button
+        aria-expanded={ouvert}
+        aria-label={`Actions pour ${article.nomArticle}`}
+        className={styles.menuButton}
+        onClick={() => setOuvert((valeur) => !valeur)}
+        type="button"
+      >
+        <MoreHorizontal size={18} aria-hidden="true" />
+      </button>
+
+      <input
+        accept="image/jpeg,image/png,image/webp"
+        hidden
+        onChange={(event) => {
+          onPhoto(article.id, event.target.files?.[0] ?? null);
+          event.target.value = "";
+        }}
+        ref={champPhoto}
+        type="file"
+      />
+
+      {ouvert && (
+        <div className={styles.menuList} role="menu">
+          <button
+            onClick={() => {
+              setOuvert(false);
+              onVariante(article);
+            }}
+            role="menuitem"
+            type="button"
+          >
+            Ajouter une variante
+          </button>
+          <button
+            onClick={() => {
+              setOuvert(false);
+              champPhoto.current?.click();
+            }}
+            role="menuitem"
+            type="button"
+          >
+            Changer la photo
+          </button>
+          <button
+            onClick={() => {
+              navigator.clipboard?.writeText(article.codeBar ?? "");
+              setOuvert(false);
+            }}
+            role="menuitem"
+            type="button"
+          >
+            Copier le code-barres
+          </button>
+          <button
+            onClick={() => {
+              setOuvert(false);
+              onSupprimer(article);
+            }}
+            role="menuitem"
+            type="button"
+          >
+            Supprimer
+          </button>
+        </div>
+      )}
     </div>
   );
 }

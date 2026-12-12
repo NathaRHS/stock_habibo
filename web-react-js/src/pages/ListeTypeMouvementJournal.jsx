@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getAccessToken } from "../services/authService";
-import CreateTypeMouvementJournal from "./CreateTypeMouvementJournal";
+import CreateTypeMouvementJournal from "./creations/CreateTypeMouvementJournal";
 
 function ListeTypeMouvementJournal() {
   const springUrl = import.meta.env.VITE_SPRING_URL;

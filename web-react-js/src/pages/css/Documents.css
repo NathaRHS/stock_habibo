@@ -208,3 +208,7 @@
     width: 100%;
   }
 }
+
+.avec-panneau-page:has(.documents) {
+  overflow-x: visible;
+}

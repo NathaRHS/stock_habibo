@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, Circle, IdCard, Info, Lock } from "lucide-react";
-import { getAccessToken } from "../services/authService";
-import Button from "../components/Button";
-import Sidebar from "../components/Sidebar";
-import "./css/CreateUtilisateur.css";
+import { getAccessToken } from "../../services/authService";
+import Button from "../../components/Button";
+import Sidebar from "../../components/Sidebar";
+import "../css/CreateUtilisateur.css";
 
 const formulaireInitial = {
   username: "",

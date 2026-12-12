@@ -423,9 +423,21 @@ function RackView() {
                 </strong>
               </div>
             </section>
-            <div style={{width:"100%",display:"flex",justifyContent:"end",margin:"20px"} } className="ajout">
-              <button style={{width:"20%",height:"40px"}} onClick={() =>  navigate(`/rack/create/lastRack=${racks?.[racks.length - 1]?.name}`)} >ajouter un rack</button>
-              <button style={{width:"20%",height:"40px"}} >ajouter un emplacement</button>
+            <div className={styles.ajout}>
+              <button
+                className={styles.boutonSecondaire}
+                type="button"
+                disabled
+              >
+                Ajouter un emplacement
+              </button>
+              <button
+                className={styles.boutonPrincipal}
+                onClick={() => navigate(`/rack/create/lastRack=${racks?.[racks.length - 1]?.name}`)}
+                type="button"
+              >
+                Ajouter un rack
+              </button>
             </div>
 
             <NewRackview

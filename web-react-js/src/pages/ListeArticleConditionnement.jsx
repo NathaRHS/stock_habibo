@@ -4,7 +4,7 @@ import { Shapes } from "lucide-react";
 import { getAccessToken } from "../services/authService";
 import PageLayout from "../components/PageLayout";
 import Panel from "../components/Panel";
-import CreateArticleConditionnement from "./CreateArticleConditionnement";
+import CreateArticleConditionnement from "./creations/CreateArticleConditionnement";
 
 function ListeArticleConditionnement() {
   const springUrl = import.meta.env.VITE_SPRING_URL;
