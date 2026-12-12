@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { getAccessToken } from "../services/authService";
 import PageLayout from "../components/PageLayout";
@@ -7,6 +7,7 @@ import Panel from "../components/Panel";
 import CreateTypeConditionnement from "./creations/CreateTypeConditionnement";
 
 function ListeTypeConditionnement() {
+  const navigate = useNavigate();
   const springUrl = import.meta.env.VITE_SPRING_URL;
 
   const [typesConditionnement, setTypesConditionnement] = useState([]);
@@ -54,10 +55,14 @@ function ListeTypeConditionnement() {
       title="Types de conditionnement"
       description="Les formats disponibles pour conditionner un article."
       actions={
-        <Link className="layout-link-button" to="/article-conditionnements">
+        <button
+          className="layout-link-button bouton-lien"
+          onClick={() => navigate("/article-conditionnements")}
+          type="button"
+        >
           <ArrowLeft size={17} />
           Conditionnements
-        </Link>
+        </button>
       }
     >
       <CreateTypeConditionnement

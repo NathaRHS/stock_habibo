@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getAccessToken } from "../../services/authService";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { PackageOpen } from "lucide-react";
 import Button from "../../components/Button";
 import PageLayout from "../../components/PageLayout";
@@ -13,6 +13,7 @@ const initialForm = {
 };
 
 function CreatePaletteConditionnement() {
+  const navigate = useNavigate();
   const springUrl = import.meta.env.VITE_SPRING_URL;
   const [form, setForm] = useState(initialForm);
   const [conditionnements, setConditionnements] = useState([]);
@@ -144,10 +145,14 @@ function CreatePaletteConditionnement() {
       title="Capacités palettes"
       description="Nombre maximum d’unités d’un conditionnement sur une place palette."
       actions={
-        <Link className="layout-link-button" to="/article-conditionnements">
+        <button
+          className="layout-link-button bouton-lien"
+          onClick={() => navigate("/article-conditionnements")}
+          type="button"
+        >
           <PackageOpen size={17} />
           Conditionnements
-        </Link>
+        </button>
       }
     >
         <Panel

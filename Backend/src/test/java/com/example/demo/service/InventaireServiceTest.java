@@ -35,6 +35,7 @@ import com.example.demo.entity.JournalMouvement;
 import com.example.demo.entity.Rack;
 import com.example.demo.entity.TypeMouvementJournal;
 import com.example.demo.projection.LotEmplacementProjection;
+import com.example.demo.repository.ArticleConditionnementRepository;
 import com.example.demo.repository.ComptageInventaireRepository;
 import com.example.demo.repository.JournalMouvementRepository;
 import com.example.demo.repository.StockRepository;
@@ -55,6 +56,9 @@ class InventaireServiceTest {
     @Mock
     private UserJournalMouvementRepository userJournalMouvementRepository;
 
+    @Mock
+    private ArticleConditionnementRepository articleConditionnementRepository;
+
     private InventaireService inventaireService;
 
     @BeforeEach
@@ -63,7 +67,8 @@ class InventaireServiceTest {
                 journalMouvementRepository,
                 comptageInventaireRepository,
                 stockRepository,
-                userJournalMouvementRepository);
+                userJournalMouvementRepository,
+                articleConditionnementRepository);
     }
 
     @Test

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { ArrowLeft, Scale, Search } from "lucide-react";
 import Sidebar from "../components/Sidebar";
 import LienUser from "../components/LienUser";
@@ -12,6 +12,7 @@ import {
   reajusterStockInventaire,
 } from "../services/inventaireService";
 import "./css/Inventaire.css";
+import { enColis } from "../utils/quantite";
 
 // Clé d'un lot dans un emplacement : la même que côté serveur.
 const cleLot = (ligne) =>
@@ -86,6 +87,8 @@ function Inventaire() {
           quantiteComptee:
             ligne.quantiteComptee ?? ligne.quanantiteComptee ?? 0,
           ecart: ligne.ecart ?? 0,
+          nomConditionnement: ligne.nomConditionnement ?? null,
+          piecesParConditionnement: ligne.piecesParConditionnement ?? null,
           user: ligne.user ?? "",
           userId: ligne.userId ?? "",
           imageUser: ligne.imageUser ?? null,
@@ -151,7 +154,7 @@ function Inventaire() {
   function texteEmplacement(ligne) {
     if (!ligne) return "Non compté";
     if (ligne.ecart === 0) return "Conforme";
-    return `${ligne.ecart > 0 ? "+" : ""}${ligne.ecart} pièces`;
+    return `${ligne.ecart > 0 ? "+" : ""}${enColis(ligne.ecart, ligne)}`;
   }
 
   function selectionnerEmplacement(emplacement) {
@@ -279,10 +282,14 @@ function Inventaire() {
               </p>
             </div>
             <div className="inventory-actions">
-              <Link to="/inventaires">
+              <button
+                className="bouton-lien"
+                onClick={() => navigate("/inventaires")}
+                type="button"
+              >
                 <ArrowLeft size={16} />
                 Retour
-              </Link>
+              </button>
               {estAuditeur &&
                 inventaire.statut !== "VALIDE" &&
                 inventaire.statut !== "CLOTURE" && (
@@ -439,20 +446,20 @@ function Inventaire() {
                     <div>
                       <span>Théorique</span>
                       <strong>
-                        {ligneSelectionnee.quantiteTheorique ?? "—"}
+                        {enColis(ligneSelectionnee.quantiteTheorique, ligneSelectionnee)}
                       </strong>
                     </div>
                     <div>
                       <span>Comptée</span>
                       <strong>
-                        {ligneSelectionnee.quantiteComptee ?? "—"}
+                        {enColis(ligneSelectionnee.quantiteComptee, ligneSelectionnee)}
                       </strong>
                     </div>
                     <div>
                       <span>Écart</span>
                       <strong>
                         {ligneSelectionnee.ecart > 0 ? "+" : ""}
-                        {ligneSelectionnee.ecart ?? "—"}
+                        {enColis(ligneSelectionnee.ecart, ligneSelectionnee)}
                       </strong>
                     </div>
                   </div>
@@ -524,11 +531,11 @@ function Inventaire() {
                     <td>
                       {ligne.nomRack} · Étage {ligne.numeroEtage}
                     </td>
-                    <td>{ligne.quantiteTheorique}</td>
-                    <td>{ligne.nonCompte ? "Non compté" : ligne.quantiteComptee}</td>
+                    <td>{enColis(ligne.quantiteTheorique, ligne)}</td>
+                    <td>{ligne.nonCompte ? "Non compté" : enColis(ligne.quantiteComptee, ligne)}</td>
                     <td className={ligne.ecart < 0 ? "negative" : "positive"}>
                       {ligne.ecart > 0 ? "+" : ""}
-                      {ligne.ecart}
+                      {enColis(ligne.ecart, ligne)}
                     </td>
                     <td>
                       <LienUser
@@ -677,7 +684,7 @@ function Inventaire() {
                         className={ligne.ecart < 0 ? "negative" : "positive"}
                       >
                         {ligne.ecart > 0 ? "+" : ""}
-                        {ligne.ecart}
+                        {enColis(ligne.ecart, ligne)}
                       </span>
                     </li>
                   );

@@ -12,6 +12,7 @@
   background: var(--color-background);
   color: var(--color-text);
 }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
 .left-cc{
   display: flex;
   flex-direction: column;
@@ -134,7 +135,7 @@
   text-decoration: none;
   font-weight: 500;
 }
-.inventory-actions button {
+.inventory-actions button:not(:where(.bouton-lien)) {
   border-color: var(--color-primary);
   background: var(--color-primary);
   color: #fff;

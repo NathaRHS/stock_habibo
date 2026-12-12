@@ -334,9 +334,13 @@ function Profil() {
                   </li>
                   <li>
                     <span>Inventaire</span>
-                    <Link className={styles.pastillePetite} to="/inventaires">
+                    <button
+                      className={`${styles.pastillePetite} bouton-lien`}
+                      onClick={() => navigate("/inventaires")}
+                      type="button"
+                    >
                       Voir
-                    </Link>
+                    </button>
                   </li>
                 </ul>
               </div>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   Building2,
@@ -196,9 +196,14 @@ function CreateCommande() {
 
         <main className="cmd-app">
           <header className="cmd-topbar">
-            <Link className="cmd-retour" to="/journaux-mouvements" aria-label="Retour">
+            <button
+              aria-label="Retour"
+              className="cmd-retour bouton-lien"
+              onClick={() => navigate("/journaux-mouvements")}
+              type="button"
+            >
               <ArrowLeft size={18} />
-            </Link>
+            </button>
             <div>
               <h1>{journal?.reference ?? "Nouvelle commande"}</h1>
               <p>

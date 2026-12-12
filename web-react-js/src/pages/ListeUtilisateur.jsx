@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowDown, ArrowUp, ChevronsUpDown, Search } from "lucide-react";
 import LienUser from "../components/LienUser";
 import Sidebar from "../components/Sidebar";
@@ -9,6 +9,7 @@ import "./css/CreateUtilisateur.css";
 import styles from "../new-pages/ListeJournal/ListeJournal.module.css";
 
 function ListeUtilisateur() {
+  const navigate = useNavigate();
   const springUrl = import.meta.env.VITE_SPRING_URL;
   const location = useLocation();
   const [utilisateurs, setUtilisateurs] = useState([]);
@@ -85,13 +86,14 @@ function ListeUtilisateur() {
       <main className={styles.page}>
         <header className={styles.heading}>
           <h1>Utilisateurs</h1>
-          <Link
-            className={styles.primary}
-            style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}
-            to="/users/create"
+          <button
+            className={`${styles.primary} bouton-lien`}
+            onClick={() => navigate("/users/create")}
+            style={{ display: "inline-flex", alignItems: "center" }}
+            type="button"
           >
             Créer un compte
-          </Link>
+          </button>
         </header>
 
         {location.state?.success && (
