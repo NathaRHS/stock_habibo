@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_application/screens/ecran_accueil.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
@@ -8,11 +7,6 @@ const apiBaseUrl = String.fromEnvironment(
 );
 
 void main() {
-  // Chrome en debug : la bibliothèque d'icônes Lucide est très volumineuse.
-  // On la charge ici, tant que la pile d'appels est courte ; sinon elle se
-  // chargerait au milieu de la construction d'un écran et provoquerait
-  // l'erreur « Stack Overflow ». Sans effet sur le téléphone.
-  debugPrint('Icônes chargées : ${LucideIcons.eye.codePoint}');
   runApp(const MyApp());
 }
 

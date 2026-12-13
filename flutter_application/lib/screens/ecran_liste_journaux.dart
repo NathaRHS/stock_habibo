@@ -15,8 +15,6 @@ import 'package:flutter_application/widgets/pastille_filtre.dart';
 import 'package:http/http.dart' as http;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// Liste des journaux (entrées, sorties, inventaires) visibles par
-/// l'utilisateur connecté. Un clic sur un journal ouvre l'écran adapté.
 class EcranListeJournaux extends StatefulWidget {
   const EcranListeJournaux({
     super.key,
@@ -28,8 +26,8 @@ class EcranListeJournaux extends StatefulWidget {
   });
 
   final String baseUrl;
-  final String accessToken; // jeton reçu au login, envoyé à chaque requête
-  final String role; // OPERATEUR, INVENTORISTE...
+  final String accessToken;
+  final String role;
   final int userId;
   final String? nomUtilisateur;
 
@@ -37,45 +35,29 @@ class EcranListeJournaux extends StatefulWidget {
   State<EcranListeJournaux> createState() => _EcranListeJournauxState();
 }
 
-/// Les trois choix du filtre « Statut ».
 enum _Statut { tous, enCours, valides }
 
 class _EcranListeJournauxState extends State<EcranListeJournaux> {
-  // ---------------------------------------------------------------------------
-  // Textes affichés dans les filtres
-  // ---------------------------------------------------------------------------
-  static const Map<String, String> _libellesType = {
+  static const _libellesType = {
     'ENTREE': 'Entrée',
     'SORTIE': 'Sortie',
     'INVENTAIRE': 'Inventaire',
   };
-
-  static const Map<_Statut, String> _libellesStatut = {
+  static const _libellesStatut = {
     _Statut.tous: 'Tous les statuts',
     _Statut.enCours: 'En cours',
     _Statut.valides: 'Validé',
   };
 
-  // Hauteur de la barre de navigation flottante du bas : languette (22)
-  // + barre (66) + marge (16). La liste garde cette place libre en bas.
-  static const double _hauteurBarre = 104;
+  final _rechercheController = TextEditingController();
 
-  // ---------------------------------------------------------------------------
-  // Ce que l'écran garde en mémoire
-  // ---------------------------------------------------------------------------
-  final TextEditingController _rechercheController = TextEditingController();
-
-  List<JournalMouvement> _journaux = []; // tous les journaux reçus du serveur
-  String? _erreur; // message d'erreur (null = pas d'erreur)
-  bool _chargement = true; // true pendant l'appel au serveur
-  String? _type; // filtre Type (null = tous les types)
-  _Statut _statut = _Statut.tous; // filtre Statut
-  bool _recentsDabord = true; // sens du tri
-  String _recherche = ''; // texte tapé dans la recherche
-
-  // ---------------------------------------------------------------------------
-  // Vie de l'écran
-  // ---------------------------------------------------------------------------
+  List<JournalMouvement> _journaux = [];
+  String? _erreur;
+  bool _chargement = true;
+  String? _type; // null = tous les types
+  _Statut _statut = _Statut.tous;
+  bool _recentsDabord = true;
+  String _recherche = '';
 
   @override
   void initState() {
@@ -89,11 +71,6 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
     super.dispose();
   }
 
-  // ---------------------------------------------------------------------------
-  // Chargement des journaux
-  // ---------------------------------------------------------------------------
-
-  /// Demande la liste au backend (GET /journaux-mouvements).
   Future<void> _chargerJournaux() async {
     setState(() {
       _chargement = true;
@@ -101,10 +78,9 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
     });
 
     try {
-      // 1. Envoi de la requête, avec le jeton dans l'en-tête Authorization.
-      Uri adresse = Uri.parse('${widget.baseUrl}/journaux-mouvements');
-      http.Response response = await http.get(
-        adresse,
+      final uri = Uri.parse('${widget.baseUrl}/journaux-mouvements');
+      final response = await http.get(
+        uri,
         headers: {
           'Accept': 'application/json',
           'Authorization': 'Bearer ${widget.accessToken}',
@@ -117,43 +93,43 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
         );
       }
 
-      // 2. Le serveur renvoie une liste JSON.
-      dynamic donnees = jsonDecode(utf8.decode(response.bodyBytes));
+      final donnees = jsonDecode(utf8.decode(response.bodyBytes));
+
       if (donnees is! List) {
-        throw Exception('Réponse inattendue du serveur');
+        throw const FormatException('Réponse inattendue du serveur');
       }
 
-      // 3. On transforme chaque élément JSON en objet JournalMouvement,
-      // en ne gardant que ceux que le rôle connecté a le droit de voir.
-      String role = widget.role.trim().toUpperCase();
-      List<JournalMouvement> journaux = [];
-      for (dynamic element in donnees) {
-        JournalMouvement journal = JournalMouvement.fromJson(
-          element as Map<String, dynamic>,
-        );
-        if (_roleVoitLeJournal(role, journal)) {
-          journaux.add(journal);
-        }
-      }
+      final role = widget.role.trim().toUpperCase();
+      final journaux =
+          donnees
+              .map(
+                (element) =>
+                    JournalMouvement.fromJson(element as Map<String, dynamic>),
+              )
+              // Chaque rôle ne voit que ses types de journaux.
+              .where((journal) {
+                if (role == 'INVENTORISTE') return journal.type == 'INVENTAIRE';
+                if (role == 'OPERATEUR') {
+                  return journal.type == 'ENTREE' || journal.type == 'SORTIE';
+                }
+                return false;
+              })
+              .toList()
+            // Pas de date sur un journal : le plus récent est celui au plus grand id.
+            ..sort((a, b) => b.id.compareTo(a.id));
 
-      // 4. Le plus récent d'abord (un journal n'a pas de date : on se sert de l'id).
-      journaux.sort(_plusRecentEnPremier);
+      if (!mounted) return;
 
-      if (!mounted) {
-        return;
-      }
       setState(() {
         _journaux = journaux;
       });
     } catch (erreur) {
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
+
       setState(() {
         _erreur = erreur.toString().replaceFirst('Exception: ', '');
       });
     } finally {
-      // Dans tous les cas, on arrête le chargement.
       if (mounted) {
         setState(() {
           _chargement = false;
@@ -162,32 +138,10 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
     }
   }
 
-  /// Chaque rôle ne voit que ses types de journaux.
-  bool _roleVoitLeJournal(String role, JournalMouvement journal) {
-    if (role == 'INVENTORISTE') {
-      return journal.type == 'INVENTAIRE';
-    }
-    if (role == 'OPERATEUR') {
-      return journal.type == 'ENTREE' || journal.type == 'SORTIE';
-    }
-    return false;
-  }
-
-  /// Règle de tri : renvoie un nombre négatif si [a] doit passer avant [b].
-  int _plusRecentEnPremier(JournalMouvement a, JournalMouvement b) {
-    return b.id.compareTo(a.id);
-  }
-
-  // ---------------------------------------------------------------------------
-  // Ouverture d'un journal
-  // ---------------------------------------------------------------------------
-
-  /// Clic sur un journal : on choisit l'écran selon son type et son statut.
   Future<void> _ouvrir(JournalMouvement journal) async {
-    Widget prochainePage;
+    final Widget prochainePage;
 
     if (journal.estARanger) {
-      // Entrée déjà affectée : l'opérateur range la marchandise.
       prochainePage = EcranRangement(
         journalId: journal.id,
         referenceJournal: journal.reference,
@@ -209,7 +163,6 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
         userId: widget.userId,
       );
     } else {
-      // Entrée en cours : l'opérateur scanne les produits.
       prochainePage = EcranScanSession(
         journalId: journal.id,
         referenceJournal: journal.reference,
@@ -219,93 +172,44 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
       );
     }
 
-    // On attend le retour de l'écran ouvert, puis on recharge la liste
-    // (le statut du journal a pu changer).
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (BuildContext contexte) {
-          return prochainePage;
-        },
-      ),
-    );
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => prochainePage));
 
-    if (mounted) {
-      _chargerJournaux();
-    }
+    if (mounted) _chargerJournaux();
   }
 
-  // ---------------------------------------------------------------------------
-  // Filtres, recherche et tri
-  // ---------------------------------------------------------------------------
-
-  /// Ce journal passe-t-il le filtre « Statut » ?
   bool _correspondAuStatut(JournalMouvement journal) {
-    if (_statut == _Statut.enCours) {
-      return journal.estOuvrable;
-    }
-    if (_statut == _Statut.valides) {
-      return journal.estValide;
-    }
-    return true;
-  }
-
-  /// Le texte cherché se trouve-t-il dans la référence, le fournisseur ou le client ?
-  bool _correspondALaRecherche(JournalMouvement journal, String texte) {
-    if (texte.isEmpty) {
-      return true;
-    }
-
-    List<String?> champs = [
-      journal.reference,
-      journal.fournisseur,
-      journal.nomClient,
-    ];
-    for (String? champ in champs) {
-      if (champ != null && champ.toLowerCase().contains(texte)) {
+    switch (_statut) {
+      case _Statut.tous:
         return true;
-      }
+      case _Statut.enCours:
+        return journal.estOuvrable;
+      case _Statut.valides:
+        return journal.estValide;
     }
-    return false;
-  }
-
-  /// La liste à afficher : les journaux qui passent tous les filtres.
-  List<JournalMouvement> _journauxAffiches() {
-    String texte = _recherche.trim().toLowerCase();
-
-    List<JournalMouvement> liste = [];
-    for (JournalMouvement journal in _journaux) {
-      if (_type != null && journal.type != _type) {
-        continue; // « continue » : on passe au journal suivant
-      }
-      if (!_correspondAuStatut(journal)) {
-        continue;
-      }
-      if (!_correspondALaRecherche(journal, texte)) {
-        continue;
-      }
-      liste.add(journal);
-    }
-
-    if (_recentsDabord) {
-      return liste;
-    }
-    return liste.reversed.toList();
   }
 
   /// Types réellement présents dans la liste (selon le rôle connecté).
-  List<String> _typesDisponibles() {
-    List<String> types = [];
-    for (JournalMouvement journal in _journaux) {
-      if (!types.contains(journal.type)) {
-        types.add(journal.type);
-      }
-    }
-    types.sort();
-    return types;
-  }
+  List<String> get _typesDisponibles =>
+      _journaux.map((journal) => journal.type).toSet().toList()..sort();
 
-  bool _aucunFiltre() {
-    return _type == null && _statut == _Statut.tous;
+  bool get _aucunFiltre => _type == null && _statut == _Statut.tous;
+
+  List<JournalMouvement> get _journauxAffiches {
+    final texte = _recherche.trim().toLowerCase();
+
+    final liste = _journaux.where((journal) {
+      if (_type != null && journal.type != _type) return false;
+      if (!_correspondAuStatut(journal)) return false;
+      if (texte.isEmpty) return true;
+      return [
+        journal.reference,
+        journal.fournisseur,
+        journal.nomClient,
+      ].any((valeur) => valeur != null && valeur.toLowerCase().contains(texte));
+    }).toList();
+
+    return _recentsDabord ? liste : liste.reversed.toList();
   }
 
   void _reinitialiserFiltres() {
@@ -315,51 +219,9 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
     });
   }
 
-  void _choisirType(String? type) {
-    setState(() {
-      _type = type;
-    });
-  }
-
-  void _choisirStatut(_Statut statut) {
-    setState(() {
-      _statut = statut;
-    });
-  }
-
-  void _inverserTri() {
-    setState(() {
-      _recentsDabord = !_recentsDabord;
-    });
-  }
-
-  void _changerRecherche(String texte) {
-    setState(() {
-      _recherche = texte;
-    });
-  }
-
-  void _effacerRecherche() {
-    _rechercheController.clear();
-    setState(() {
-      _recherche = '';
-    });
-  }
-
-  /// La barre du bas ne change pas d'écran ici : on ne fait rien.
-  void _surSelectionOnglet(OngletNavigation onglet) {}
-
-  // ---------------------------------------------------------------------------
-  // Écran
-  // ---------------------------------------------------------------------------
-
   @override
   Widget build(BuildContext context) {
-    List<JournalMouvement> journaux = _journauxAffiches();
-
-    // Place libre en bas de la liste, pour qu'elle ne soit pas cachée par la
-    // barre flottante (+ la zone de sécurité du téléphone, + une marge).
-    double espaceBas = _hauteurBarre + MediaQuery.of(context).padding.bottom + 24;
+    final journaux = _journauxAffiches;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
@@ -369,7 +231,7 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
         extendBody: true,
         bottomNavigationBar: BarreNavigation(
           actif: OngletNavigation.commandes,
-          onSelection: _surSelectionOnglet,
+          onSelection: (_) {},
         ),
         body: SafeArea(
           bottom: false,
@@ -378,8 +240,14 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
             children: [
               _entete(),
               const SizedBox(height: 28),
-              // Expanded : le panneau prend toute la place restante.
-              Expanded(child: _panneau(journaux, espaceBas)),
+              Expanded(
+                child: Builder(
+                  builder: (contexteCorps) => _panneau(
+                    journaux,
+                    MediaQuery.paddingOf(contexteCorps).bottom,
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -387,14 +255,13 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
     );
   }
 
-  /// Haut de l'écran : nom du groupe, profil, titre et sous-titre.
   Widget _entete() {
-    return const Padding(
-      padding: EdgeInsets.fromLTRB(Habibo.marge, 16, Habibo.marge, 0),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Habibo.marge, 16, Habibo.marge, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          const Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
@@ -408,8 +275,8 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
               BoutonProfil(taille: 38, plein: true),
             ],
           ),
-          SizedBox(height: 16),
-          Text(
+          const SizedBox(height: 16),
+          const Text(
             'LISTE DES JOURNAUX',
             style: TextStyle(
               color: Habibo.texte,
@@ -418,8 +285,8 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
               letterSpacing: -0.3,
             ),
           ),
-          SizedBox(height: 4),
-          Text(
+          const SizedBox(height: 4),
+          const Text(
             'Consultez, contrôlez et poursuivez les journaux de l’entrepôt.',
             style: TextStyle(color: Habibo.texte, fontSize: 12),
           ),
@@ -429,18 +296,7 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
   }
 
   /// Grand panneau bleu pâle aux angles du haut arrondis, qui contient la liste.
-  Widget _panneau(List<JournalMouvement> journaux, double espaceBas) {
-    // Tout ce qui défile : titre, recherche, filtres, puis les journaux.
-    List<Widget> elements = [
-      _barreTitre(),
-      const SizedBox(height: 24),
-      _ligneRecherche(journaux.length),
-      const SizedBox(height: 14),
-      _filtres(),
-      const SizedBox(height: 16),
-    ];
-    elements.addAll(_contenu(journaux));
-
+  Widget _panneau(List<JournalMouvement> journaux, double bas) {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12),
       decoration: const BoxDecoration(
@@ -448,40 +304,33 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(44)),
       ),
       clipBehavior: Clip.antiAlias,
-      // RefreshIndicator : tirer la liste vers le bas la recharge.
       child: RefreshIndicator(
         color: Habibo.bleu,
         onRefresh: _chargerJournaux,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(20, 24, 20, espaceBas),
-          children: elements,
+          // Le bas laisse la place à la barre de navigation flottante.
+          padding: EdgeInsets.fromLTRB(20, 24, 20, bas + 24),
+          children: [
+            _barreTitre(),
+            const SizedBox(height: 24),
+            _ligneRecherche(journaux.length),
+            const SizedBox(height: 14),
+            _filtres(),
+            const SizedBox(height: 16),
+            ..._contenu(journaux),
+          ],
         ),
       ),
     );
   }
 
-  /// Ligne « filtre / DISPONIBLES / tri ».
   Widget _barreTitre() {
-    // Le bouton des filtres est désactivé (null) quand il n'y a aucun filtre.
-    VoidCallback? actionFiltres = _reinitialiserFiltres;
-    if (_aucunFiltre()) {
-      actionFiltres = null;
-    }
-
-    // L'icône et l'infobulle du tri dépendent du sens actuel.
-    IconData iconeTri = LucideIcons.arrowUpRight;
-    String infobulleTri = 'Afficher les plus anciens d’abord';
-    if (!_recentsDabord) {
-      iconeTri = LucideIcons.arrowDownRight;
-      infobulleTri = 'Afficher les plus récents d’abord';
-    }
-
     return Row(
       children: [
         IconButton(
           tooltip: 'Réinitialiser les filtres',
-          onPressed: actionFiltres,
+          onPressed: _aucunFiltre ? null : _reinitialiserFiltres,
           icon: const Icon(LucideIcons.listFilter, size: 26),
           color: Habibo.texte,
           disabledColor: Habibo.texte,
@@ -498,37 +347,23 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
           ),
         ),
         IconButton(
-          tooltip: infobulleTri,
-          onPressed: _inverserTri,
-          icon: Icon(iconeTri, size: 26),
+          tooltip: _recentsDabord
+              ? 'Afficher les plus anciens d’abord'
+              : 'Afficher les plus récents d’abord',
+          onPressed: () => setState(() => _recentsDabord = !_recentsDabord),
+          icon: Icon(
+            _recentsDabord
+                ? LucideIcons.arrowUpRight
+                : LucideIcons.arrowDownRight,
+            size: 26,
+          ),
           color: Habibo.texte,
         ),
       ],
     );
   }
 
-  /// Champ de recherche + nombre de journaux affichés.
   Widget _ligneRecherche(int nombre) {
-    // La croix pour effacer n'apparaît que s'il y a du texte.
-    Widget? boutonEffacer;
-    if (_recherche.isNotEmpty) {
-      boutonEffacer = IconButton(
-        tooltip: 'Effacer',
-        onPressed: _effacerRecherche,
-        icon: const Icon(
-          LucideIcons.x,
-          size: 16,
-          color: Habibo.texteSecondaire,
-        ),
-      );
-    }
-
-    // « journal » au singulier, « journaux » au pluriel.
-    String mot = 'journal';
-    if (nombre > 1) {
-      mot = 'journaux';
-    }
-
     return Row(
       children: [
         Expanded(
@@ -536,7 +371,7 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
             height: 38,
             child: TextField(
               controller: _rechercheController,
-              onChanged: _changerRecherche,
+              onChanged: (valeur) => setState(() => _recherche = valeur),
               textInputAction: TextInputAction.search,
               style: const TextStyle(color: Habibo.texte, fontSize: 13),
               decoration: InputDecoration(
@@ -550,7 +385,20 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
                   size: 16,
                   color: Habibo.texteDiscret,
                 ),
-                suffixIcon: boutonEffacer,
+                suffixIcon: _recherche.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Effacer',
+                        onPressed: () {
+                          _rechercheController.clear();
+                          setState(() => _recherche = '');
+                        },
+                        icon: const Icon(
+                          LucideIcons.x,
+                          size: 16,
+                          color: Habibo.texteSecondaire,
+                        ),
+                      ),
                 filled: true,
                 fillColor: const Color(0xFFD9E5F2),
                 contentPadding: EdgeInsets.zero,
@@ -564,42 +412,41 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
         ),
         const SizedBox(width: 12),
         Text(
-          '$nombre $mot',
+          '$nombre ${nombre > 1 ? 'journaux' : 'journal'}',
           style: const TextStyle(color: Habibo.texte, fontSize: 12),
         ),
       ],
     );
   }
 
-  /// Les trois pastilles : « Tous », « Type » (menu) et « Statut » (menu).
   Widget _filtres() {
-    // Texte de la pastille Type : « Type », ou le type choisi.
-    String libelleType = 'Type';
-    if (_type != null) {
-      libelleType = _libellesType[_type] ?? _type!;
-    }
-
-    // Texte de la pastille Statut : « Statut », ou le statut choisi.
-    String libelleStatut = 'Statut';
-    if (_statut != _Statut.tous) {
-      libelleStatut = _libellesStatut[_statut]!;
-    }
+    final types = _typesDisponibles;
 
     return Row(
       children: [
         PastilleFiltre(
           libelle: 'Tous',
-          actif: _aucunFiltre(),
+          actif: _aucunFiltre,
           onTap: _reinitialiserFiltres,
         ),
         const SizedBox(width: 8),
         PopupMenuButton<String?>(
           tooltip: 'Filtrer par type',
           color: Colors.white,
-          onSelected: _choisirType,
-          itemBuilder: _lignesMenuType,
+          onSelected: (valeur) => setState(() => _type = valeur),
+          itemBuilder: (_) => [
+            const PopupMenuItem<String?>(
+              value: null,
+              child: Text('Tous les types'),
+            ),
+            for (final type in types)
+              PopupMenuItem<String?>(
+                value: type,
+                child: Text(_libellesType[type] ?? type),
+              ),
+          ],
           child: PastilleFiltre(
-            libelle: libelleType,
+            libelle: _type == null ? 'Type' : (_libellesType[_type] ?? _type!),
             actif: false,
             surligne: _type != null,
             menu: true,
@@ -609,10 +456,18 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
         PopupMenuButton<_Statut>(
           tooltip: 'Filtrer par statut',
           color: Colors.white,
-          onSelected: _choisirStatut,
-          itemBuilder: _lignesMenuStatut,
+          onSelected: (valeur) => setState(() => _statut = valeur),
+          itemBuilder: (_) => [
+            for (final statut in _Statut.values)
+              PopupMenuItem<_Statut>(
+                value: statut,
+                child: Text(_libellesStatut[statut]!),
+              ),
+          ],
           child: PastilleFiltre(
-            libelle: libelleStatut,
+            libelle: _statut == _Statut.tous
+                ? 'Statut'
+                : _libellesStatut[_statut]!,
             actif: false,
             surligne: _statut != _Statut.tous,
             menu: true,
@@ -622,44 +477,7 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
     );
   }
 
-  /// Les lignes du menu « Type » : « Tous les types » + un choix par type présent.
-  List<PopupMenuEntry<String?>> _lignesMenuType(BuildContext contexte) {
-    List<PopupMenuEntry<String?>> lignes = [
-      const PopupMenuItem<String?>(value: null, child: Text('Tous les types')),
-    ];
-
-    for (String type in _typesDisponibles()) {
-      lignes.add(
-        PopupMenuItem<String?>(
-          value: type,
-          child: Text(_libellesType[type] ?? type),
-        ),
-      );
-    }
-    return lignes;
-  }
-
-  /// Les lignes du menu « Statut » : une par choix possible.
-  List<PopupMenuEntry<_Statut>> _lignesMenuStatut(BuildContext contexte) {
-    List<PopupMenuEntry<_Statut>> lignes = [];
-
-    for (_Statut statut in _Statut.values) {
-      lignes.add(
-        PopupMenuItem<_Statut>(
-          value: statut,
-          child: Text(_libellesStatut[statut]!),
-        ),
-      );
-    }
-    return lignes;
-  }
-
-  // ---------------------------------------------------------------------------
-  // Contenu sous les filtres : chargement, erreur, liste vide ou liste
-  // ---------------------------------------------------------------------------
-
   List<Widget> _contenu(List<JournalMouvement> journaux) {
-    // 1. Premier chargement : roue de chargement.
     if (_chargement && _journaux.isEmpty) {
       return const [
         Padding(
@@ -669,7 +487,6 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
       ];
     }
 
-    // 2. Erreur : message rouge + bouton pour réessayer.
     if (_erreur != null) {
       return [
         _message(_erreur!, couleur: Habibo.rouge),
@@ -683,16 +500,16 @@ class _EcranListeJournauxState extends State<EcranListeJournaux> {
       ];
     }
 
-    // 3. Rien à afficher.
     if (journaux.isEmpty) {
-      String texte = 'Aucun résultat.';
-      if (_journaux.isEmpty) {
-        texte = 'Aucun journal pour le moment.';
-      }
-      return [_message(texte)];
+      return [
+        _message(
+          _journaux.isEmpty
+              ? 'Aucun journal pour le moment.'
+              : 'Aucun résultat.',
+        ),
+      ];
     }
 
-    // 4. La liste des journaux (le dessin des cartes est dans carte_journal.dart).
     return [GroupeJournaux(journaux: journaux, onOuvrir: _ouvrir)];
   }
 

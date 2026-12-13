@@ -10,7 +10,7 @@ class EcranScannerCodeBarres extends StatefulWidget {
 
 class _EcranScannerCodeBarresState extends State<EcranScannerCodeBarres> {
   final MobileScannerController _scannerController = MobileScannerController(
-    detectionSpeed: DetectionSpeed.noDuplicates,
+    detectionSpeed: DetectionSpeed.normal,
     formats: const [
       BarcodeFormat.code128,
       BarcodeFormat.code39,
@@ -28,6 +28,7 @@ class _EcranScannerCodeBarresState extends State<EcranScannerCodeBarres> {
   static const double _hauteurCadre = 150;
 
   bool _codeRetourne = false;
+  String? _dernierCode;
 
   Future<void> _traiterDetection(BarcodeCapture capture) async {
     if (_codeRetourne) return;
@@ -42,6 +43,12 @@ class _EcranScannerCodeBarresState extends State<EcranScannerCodeBarres> {
     }
 
     if (codeBarres == null) return;
+
+    // Une lecture isolée peut être fausse : on exige deux fois le même code.
+    if (codeBarres != _dernierCode) {
+      _dernierCode = codeBarres;
+      return;
+    }
     _codeRetourne = true;
     await _scannerController.stop();
 

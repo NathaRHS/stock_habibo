@@ -142,6 +142,21 @@ public class NotificationService {
                 administrateur));
     }
 
+    /** Previent un auditeur que le comptage d'un inventaire est termine. */
+    @Transactional
+    public void creerInventaireTermine(User auditeur, JournalMouvement journal) {
+        Notification notification = new Notification(
+                NotificationCategorie.INVENTAIRE,
+                NotificationType.INVENTAIRE_ECART,
+                NotificationPriorite.ATTENTION,
+                "Inventaire termine",
+                "L'inventaire " + journal.getReference() + " attend votre controle.",
+                "/inventaire/" + journal.getId(),
+                auditeur);
+        notification.setJournal(journal);
+        notificationRepository.save(notification);
+    }
+
     /** Le mot de passe a ete reinitialise : la demande est traitee pour tous les administrateurs. */
     @Transactional
     public void cloreDemandesMotDePasse(Long demandeurId) {
