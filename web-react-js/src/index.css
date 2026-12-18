@@ -54,6 +54,16 @@ input {
   font: inherit;
 }
 
+/* Bouton qui sert à naviguer : retire l'habillage par défaut du navigateur.
+   :where() a une priorité nulle, donc la classe de la page garde le dernier mot. */
+:where(button.bouton-lien) {
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
 :root {
   --color-primary: #01498e;
   --color-primary-hover: #003d78;

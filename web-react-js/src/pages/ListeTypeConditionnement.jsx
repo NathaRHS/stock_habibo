@@ -1,17 +1,22 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { getAccessToken } from "../services/authService";
 import PageLayout from "../components/PageLayout";
 import Panel from "../components/Panel";
-import CreateTypeConditionnement from "./CreateTypeConditionnement";
+import CreateTypeConditionnement from "./creations/CreateTypeConditionnement";
+import Pagination from "../components/Pagination";
+import { usePagination } from "../components/usePagination";
 
 function ListeTypeConditionnement() {
+  const navigate = useNavigate();
   const springUrl = import.meta.env.VITE_SPRING_URL;
 
   const [typesConditionnement, setTypesConditionnement] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const { visibles, pagination } = usePagination(typesConditionnement, "");
 
   useEffect(() => {
     const chargerTypesConditionnement = async () => {
@@ -54,10 +59,14 @@ function ListeTypeConditionnement() {
       title="Types de conditionnement"
       description="Les formats disponibles pour conditionner un article."
       actions={
-        <Link className="layout-link-button" to="/article-conditionnements">
+        <button
+          className="layout-link-button bouton-lien"
+          onClick={() => navigate("/article-conditionnements")}
+          type="button"
+        >
           <ArrowLeft size={17} />
           Conditionnements
-        </Link>
+        </button>
       }
     >
       <CreateTypeConditionnement
@@ -86,7 +95,7 @@ function ListeTypeConditionnement() {
               </tr>
             </thead>
             <tbody>
-              {typesConditionnement.map((type) => (
+              {visibles.map((type) => (
                 <tr key={type.id}>
                   <td><strong>{type.nomConditionnement}</strong></td>
                 </tr>
@@ -94,6 +103,7 @@ function ListeTypeConditionnement() {
             </tbody>
           </table>
         )}
+        <Pagination {...pagination} />
       </Panel>
     </PageLayout>
   );

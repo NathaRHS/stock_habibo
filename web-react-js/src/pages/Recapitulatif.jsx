@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useNavigate } from "react-router-dom";
 import { FileText } from "lucide-react";
 import Sidebar from "../components/Sidebar";
 import LienUser from "../components/LienUser";
@@ -10,6 +10,7 @@ import {
   telechargerRapportInventaire,
 } from "../services/inventaireService";
 import "./css/Recapitulatif.css";
+import { enColis } from "../utils/quantite";
 
 function resultatEcart(ecart) {
   if (ecart === 0) return { libelle: "Conforme", classe: "is-conforme" };
@@ -18,6 +19,7 @@ function resultatEcart(ecart) {
 }
 
 function Recapitulatif() {
+  const navigate = useNavigate();
   const { id } = useParams();
   const springUrl = import.meta.env.VITE_SPRING_URL;
   const [reponseGeneral, setReponseGeneral] = useState(null);
@@ -45,12 +47,27 @@ function Recapitulatif() {
   }, [id, springUrl]);
 
   const inventaire = reponseGeneral?.inventaire;
-  const lignes = inventaire?.details ?? [];
+  // Le backend nomme ces deux champs "EmplacementId" et "quanantiteComptee".
+  const lignes = (inventaire?.details ?? []).map((ligne) => ({
+    ...ligne,
+    emplacementId: ligne.EmplacementId,
+    articleId: ligne.ArticleId,
+    quantiteComptee: ligne.quanantiteComptee,
+  }));
   const nombreEmplacements = new Set(lignes.map((ligne) => ligne.emplacementId)).size;
   const lignesConformes = lignes.filter((ligne) => ligne.ecart === 0);
   const lignesManquantes = lignes.filter((ligne) => ligne.ecart < 0);
   const lignesSurplus = lignes.filter((ligne) => ligne.ecart > 0);
-  const ecartTotal = lignes.reduce((total, ligne) => total + Math.abs(ligne.ecart ?? 0), 0);
+  // Total des écarts : colis entiers d'un côté, pièces restantes de l'autre.
+  let colisEnEcart = 0;
+  let piecesEnEcart = 0;
+  for (const ligne of lignes) {
+    const ecart = Math.abs(ligne.ecart ?? 0);
+    const parColis = ligne.piecesParConditionnement;
+    colisEnEcart += parColis ? Math.floor(ecart / parColis) : 0;
+    piecesEnEcart += parColis ? ecart % parColis : ecart;
+  }
+  const ecartTotal = `${colisEnEcart} colis${piecesEnEcart > 0 ? ` + ${piecesEnEcart} p.` : ""}`;
   const dateEdition = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" }).format(new Date());
 
   async function telechargerPdf() {
@@ -83,7 +100,7 @@ function Recapitulatif() {
         <header className="rapport-topbar">
           <p>Inventaires / {inventaire.reference} / Rapport</p>
           <div className="rapport-topbar-actions">
-            <Link to={`/inventaire/${id}`}>Retour au contrôle</Link>
+            <button className="bouton-lien" onClick={() => navigate(`/inventaire/${id}`)} type="button">Retour au contrôle</button>
             <button type="button" disabled={generationPdf} onClick={telechargerPdf}><FileText size={16} />{generationPdf ? "Génération…" : "Télécharger le PDF"}</button>
           </div>
         </header>
@@ -107,7 +124,7 @@ function Recapitulatif() {
             <article className="summary-success"><span>Lignes conformes</span><strong>{lignesConformes.length}</strong><small>écart nul</small></article>
             <article className="summary-danger"><span>Manques</span><strong>{lignesManquantes.length}</strong><small>écart négatif</small></article>
             <article className="summary-warning"><span>Surplus</span><strong>{lignesSurplus.length}</strong><small>écart positif</small></article>
-            <article><span>Écart absolu total</span><strong>{ecartTotal}</strong><small>pièces à examiner</small></article>
+            <article><span>Écart absolu total</span><strong>{ecartTotal}</strong><small>à examiner</small></article>
           </section>
 
           <section className="rapport-main-grid">
@@ -116,7 +133,7 @@ function Recapitulatif() {
               {lignes.length === 0 ? <div className="rapport-empty">Aucun comptage n’a été enregistré pour cet inventaire.</div> : <div className="rapport-table-scroll"><table className="rapport-table"><thead><tr><th>Emplacement</th><th>Article</th><th>Théorique</th><th>Compté</th><th>Écart</th><th>Résultat</th></tr></thead><tbody>
                 {lignes.map((ligne) => {
                   const resultat = resultatEcart(ligne.ecart);
-                  return <tr key={`${ligne.emplacementId}-${ligne.articleId}`}><td><strong>{ligne.nomEmplacement}</strong><small>{ligne.nomRack} · Niveau {ligne.numeroEtage}</small></td><td><strong>{ligne.nomArticle}</strong></td><td>{ligne.quantiteTheorique}</td><td>{ligne.quantiteComptee}</td><td className={resultat.classe}>{ligne.ecart > 0 ? "+" : ""}{ligne.ecart}</td><td><span className={`rapport-resultat ${resultat.classe}`}><i />{resultat.libelle}</span></td></tr>;
+                  return <tr key={`${ligne.emplacementId}-${ligne.articleId}-${ligne.dlc}-${ligne.dlv}`}><td><strong>{ligne.nomEmplacement}</strong><small>{ligne.nomRack} · Niveau {ligne.numeroEtage}</small></td><td><strong>{ligne.nomArticle}</strong></td><td>{enColis(ligne.quantiteTheorique, ligne)}</td><td>{enColis(ligne.quantiteComptee, ligne)}</td><td className={resultat.classe}>{ligne.ecart > 0 ? "+" : ""}{enColis(ligne.ecart, ligne)}</td><td><span className={`rapport-resultat ${resultat.classe}`}><i />{resultat.libelle}</span></td></tr>;
                 })}
               </tbody></table></div>}
             </section>

@@ -72,6 +72,7 @@ public class OptimisationService {
         return new Poids(proximite / total, capacite / total, fiabilite / total, regroupement / total);
     }
 
+    //algorithme suggestion d'emplacement
     public SuggestionProduitResponse proposerEmplacements(Long detailJournalId,
             List<AffectationStockRequest> affectations) {
 

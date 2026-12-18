@@ -267,17 +267,7 @@ public class MouvementStockService {
         }
 
         List<AffectationStockRequest> listeDesAffectations = request.affectations();
-        // verifier si le journal existe
-
-        // Verrous : le journal d'abord, puis les emplacements par identifiant
-        // croissant.
-        // Ils doivent venir AVANT toute autre lecture : MySQL (REPEATABLE READ) fige sa
-        // vue de la base a la premiere lecture simple ; lues apres les verrous, les
-        // quantites en stock incluent les mouvements deja valides par un autre admin.
-        // - meme journal : la 2e requete attend, voit AFFECTEE et est refusee (409) ;
-        // - meme emplacement : la capacite est relue une fois l'autre affectation
-        // validee.
-        // L'ordre croissant evite que deux requetes s'attendent l'une l'autre.
+     
         JournalMouvement journalMouvement = journalMouvementRepository.findByIdForUpdate(journalId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,

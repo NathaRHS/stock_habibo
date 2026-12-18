@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Shapes } from "lucide-react";
 import { getAccessToken } from "../services/authService";
 import PageLayout from "../components/PageLayout";
 import Panel from "../components/Panel";
-import CreateArticleConditionnement from "./CreateArticleConditionnement";
+import CreateArticleConditionnement from "./creations/CreateArticleConditionnement";
 
 function ListeArticleConditionnement() {
+  const navigate = useNavigate();
   const springUrl = import.meta.env.VITE_SPRING_URL;
 
   const [articlesConditionnements, setArticlesConditionnements] = useState([]);
@@ -65,10 +66,14 @@ function ListeArticleConditionnement() {
       title="Conditionnements"
       description="Associez un article à un type de conditionnement et à sa quantité standard."
       actions={
-        <Link className="layout-link-button" to="/type-conditionnement">
+        <button
+          className="layout-link-button bouton-lien"
+          onClick={() => navigate("/type-conditionnement")}
+          type="button"
+        >
           <Shapes size={17} />
           Types de conditionnement
-        </Link>
+        </button>
       }
     >
       <CreateArticleConditionnement

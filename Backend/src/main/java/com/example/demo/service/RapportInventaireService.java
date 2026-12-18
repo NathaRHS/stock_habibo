@@ -59,7 +59,8 @@ public class RapportInventaireService {
         int conformes = 0;
         int manques = 0;
         int surplus = 0;
-        long ecartAbsoluTotal = 0;
+        long colisEnEcart = 0;
+        long piecesEnEcart = 0;
         Set<Long> emplacements = new HashSet<>();
 
         for (LigneControleInventaireResponse ligne : lignes) {
@@ -73,10 +74,18 @@ public class RapportInventaireService {
             } else {
                 surplus++;
             }
-            ecartAbsoluTotal += Math.abs(ecart);
+            // Total : colis entiers d'un cote, pieces restantes de l'autre.
+            Integer parColis = ligne.piecesParConditionnement();
+            if (parColis == null || parColis <= 0) {
+                piecesEnEcart += Math.abs(ecart);
+            } else {
+                colisEnEcart += Math.abs(ecart) / parColis;
+                piecesEnEcart += Math.abs(ecart) % parColis;
+            }
         }
 
-        return new SyntheseInventaire(emplacements.size(), conformes, manques, surplus, ecartAbsoluTotal);
+        String ecartTotal = colisEnEcart + " colis" + (piecesEnEcart > 0 ? " + " + piecesEnEcart + " p." : "");
+        return new SyntheseInventaire(emplacements.size(), conformes, manques, surplus, ecartTotal);
     }
 
     private String construireHtml(
@@ -131,9 +140,9 @@ public class RapportInventaireService {
                             : "<br /><span class='muted'>DLC " + FORMAT_JOUR.format(ligne.dlc())
                                     + " - DLV " + (ligne.dlv() == null ? "-" : FORMAT_JOUR.format(ligne.dlv())) + "</span>")
                     .append("</td><td class='right'>")
-                    .append(ligne.quantiteTheorique()).append("</td><td class='right'>")
-                    .append(ligne.quanantiteComptee()).append("</td><td class='right'>")
-                    .append(ecart > 0 ? "+" : "").append(ecart)
+                    .append(texteHtml(ligne.enColis(ligne.quantiteTheorique()))).append("</td><td class='right'>")
+                    .append(texteHtml(ligne.enColis(ligne.quanantiteComptee()))).append("</td><td class='right'>")
+                    .append(ecart > 0 ? "+" : "").append(texteHtml(ligne.enColis(ecart)))
                     .append("</td><td><span class='badge ").append(classe).append("'>")
                     .append(resultat).append("</span></td></tr>");
         }
@@ -160,7 +169,7 @@ public class RapportInventaireService {
         return "<td><span class='label'>" + texteHtml(libelle) + "</span><strong>" + texteHtml(valeur) + "</strong></td>";
     }
 
-    private String celluleSynthese(String libelle, long valeur, String classe) {
+    private String celluleSynthese(String libelle, Object valeur, String classe) {
         return "<td><span class='label'>" + texteHtml(libelle) + "</span><strong class='number " + classe + "'>" + valeur + "</strong></td>";
     }
 
@@ -170,6 +179,6 @@ public class RapportInventaireService {
                 .replace("\"", "&quot;").replace("'", "&#39;");
     }
 
-    private record SyntheseInventaire(int nombreEmplacements, int conformes, int manques, int surplus, long ecartAbsoluTotal) {
+    private record SyntheseInventaire(int nombreEmplacements, int conformes, int manques, int surplus, String ecartAbsoluTotal) {
     }
 }

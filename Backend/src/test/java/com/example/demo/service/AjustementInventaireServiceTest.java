@@ -204,7 +204,7 @@ class AjustementInventaireServiceTest {
     private static LigneControleInventaireResponse ligne(long ecart) {
         int theorique = 20;
         return new LigneControleInventaireResponse(100L, "A-01", "RACK-A", 1, 10L, "Coca-Cola",
-                theorique, (int) (theorique + ecart), ecart, null, null, null, DLC, DLV, false);
+                theorique, (int) (theorique + ecart), ecart, null, null, null, DLC, DLV, false, "Carton", 6);
     }
 
     private static LotSourceProjection source(Long detailJournalId, int quantite) {

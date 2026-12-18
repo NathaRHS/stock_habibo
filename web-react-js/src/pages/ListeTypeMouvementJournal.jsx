@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { getAccessToken } from "../services/authService";
-import CreateTypeMouvementJournal from "./CreateTypeMouvementJournal";
+import CreateTypeMouvementJournal from "./creations/CreateTypeMouvementJournal";
+import Pagination from "../components/Pagination";
+import { usePagination } from "../components/usePagination";
 
 function ListeTypeMouvementJournal() {
   const springUrl = import.meta.env.VITE_SPRING_URL;
@@ -8,6 +10,8 @@ function ListeTypeMouvementJournal() {
   const [typesMouvementJournal, setTypesMouvementJournal] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const { visibles, pagination } = usePagination(typesMouvementJournal, "");
 
   useEffect(() => {
     const chargerTypesMouvementJournal = async () => {
@@ -78,7 +82,7 @@ function ListeTypeMouvementJournal() {
               <td colSpan="2">Aucun type de mouvement journal trouvé.</td>
             </tr>
           ) : (
-            typesMouvementJournal.map((type) => (
+            visibles.map((type) => (
               <tr key={type.id}>
                 <td>{type.nomTypeMouvement}</td>
                 <td>{type.sens === 1 ? "Entrée (+1)" : "Sortie (-1)"}</td>
@@ -87,6 +91,7 @@ function ListeTypeMouvementJournal() {
           )}
         </tbody>
       </table>
+      <Pagination {...pagination} />
 
       <CreateTypeMouvementJournal/>
     </div>

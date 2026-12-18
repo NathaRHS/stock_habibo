@@ -21,8 +21,8 @@ import Sidebar from "../../components/Sidebar";
 import CreateJournalModal from "../../components/CreateJournalModal";
 import styles from "./ListeJournal.module.css";
 import PanneauActivite from "../../components/PanneauActivite";
-
-const PAGE = 10;
+import Pagination from "../../components/Pagination";
+import { usePagination } from "../../components/usePagination";
 
 const STATUTS = {
   VALIDE: { label: "Validé", icon: Check, tone: "success" },
@@ -68,7 +68,6 @@ function ListeJournal() {
   const [statut, setStatut] = useState("");
   const [recherche, setRecherche] = useState("");
   const [tri, setTri] = useState({ cle: null, sens: 1 });
-  const [visibles, setVisibles] = useState(PAGE);
   const [modalOuverte, setModalOuverte] = useState(false);
 
   useEffect(() => {
@@ -151,6 +150,8 @@ function ListeJournal() {
     });
   }, [journaux, type, statut, recherche, tri]);
 
+  const { visibles, pagination } = usePagination(resultats, `${type}|${statut}|${recherche}|${tri.cle}|${tri.sens}`);
+
   const trier = (cle) => {
     setTri((actuel) =>
       actuel.cle !== cle
@@ -160,14 +161,6 @@ function ListeJournal() {
           : { cle: null, sens: 1 },
     );
   };
-
-  const avecReset = (setter) => (valeur) => {
-    setter(valeur);
-    setVisibles(PAGE);
-  };
-  const choisirType = avecReset(setType);
-  const choisirStatut = avecReset(setStatut);
-  const rechercher = avecReset(setRecherche);
 
   return (
     <div className={styles.shell}>
@@ -201,7 +194,7 @@ function ListeJournal() {
             >
               <button
                 className={type === "TOUS" ? styles.segmentActive : undefined}
-                onClick={() => choisirType("TOUS")}
+                onClick={() => setType("TOUS")}
                 type="button"
               >
                 Tous <span>{journaux.length}</span>
@@ -210,7 +203,7 @@ function ListeJournal() {
                 <button
                   className={type === cle ? styles.segmentActive : undefined}
                   key={cle}
-                  onClick={() => choisirType(cle)}
+                  onClick={() => setType(cle)}
                   type="button"
                 >
                   {cle.charAt(0) + cle.slice(1).toLowerCase()}{" "}
@@ -222,7 +215,7 @@ function ListeJournal() {
             <label className={styles.select}>
               <span className={styles.srOnly}>Filtrer par statut</span>
               <select
-                onChange={(event) => choisirStatut(event.target.value)}
+                onChange={(event) => setStatut(event.target.value)}
                 value={statut}
               >
                 <option value="">Statut</option>
@@ -240,7 +233,7 @@ function ListeJournal() {
             <Search size={18} aria-hidden="true" />
             <input
               aria-label="Rechercher un journal"
-              onChange={(event) => rechercher(event.target.value)}
+              onChange={(event) => setRecherche(event.target.value)}
               placeholder="Rechercher"
               type="search"
               value={recherche}
@@ -289,26 +282,15 @@ function ListeJournal() {
                   </td>
                 </tr>
               ) : (
-                resultats
-                  .slice(0, visibles)
-                  .map((journal) => (
-                    <LigneJournal journal={journal} key={journal.id} />
-                  ))
+                visibles.map((journal) => (
+                  <LigneJournal journal={journal} key={journal.id} />
+                ))
               )}
             </tbody>
           </table>
         </div>
 
-        {!loading && resultats.length > visibles && (
-          <button
-            className={styles.loadMore}
-            onClick={() => setVisibles((n) => n + PAGE)}
-            type="button"
-          >
-            Afficher plus
-            <ChevronDown size={18} aria-hidden="true" />
-          </button>
-        )}
+        <Pagination {...pagination} />
       </main>
 
       <CreateJournalModal

@@ -301,6 +301,16 @@
   font-size: 12px;
 }
 
+.etat-libelle {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.etat-libelle strong {
+  font-weight: 600;
+}
+
 .etat-pastilles {
   display: flex;
   align-items: center;

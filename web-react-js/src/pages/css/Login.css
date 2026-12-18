@@ -109,6 +109,7 @@
 .login-champs input:focus {
   border-bottom: 2px solid var(--login-bleu);
   padding-bottom: 7px;
+
 }
 
 /* Champ mot de passe : le bouton œil se place à droite, sur la ligne du champ. */

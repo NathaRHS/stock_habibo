@@ -336,10 +336,7 @@ public class CommandeService {
 
                 List<MeilleurEmplacementResponse> propositions = proposerMeilleurParcours(journalId);
 
-                // Rien de disponible : on ne cree pas de picking et on ne leve pas
-                // d'erreur. Le manque est traite a la validation de la sortie, qui
-                // genere un bon de reste (voir BonResteService). Un picking partiel
-                // est accepte : on prend ce qui existe.
+        
                 if (propositions.isEmpty()) {
                         return new ArrayList<>();
                 }

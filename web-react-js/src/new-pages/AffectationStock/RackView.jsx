@@ -27,7 +27,7 @@ function decrire(emplacement, infos, suggestion) {
   return morceaux.join(", ");
 }
 
-function RackAffectation ({
+function RackAffectation({
   racks,
   rackSelectionne,
   onRackChange,
@@ -262,4 +262,4 @@ function RackAffectation ({
   );
 }
 
-export default RackAffectation ;
+export default RackAffectation;

@@ -340,7 +340,7 @@ public class JournalMouvementService {
         return versResponse(journalRepository.save(journal));
     }
 
-    // changer lxe statut en "validé"
+    // changer le statut en "validé"
     public JournalMouvementResponse valider(Long journalId) {
         JournalMouvement journal = trouverJournal(journalId);
         verifierRoleDecision(journal);

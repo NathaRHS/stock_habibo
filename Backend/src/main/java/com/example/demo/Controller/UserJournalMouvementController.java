@@ -29,6 +29,7 @@ public class UserJournalMouvementController {
         return service.ajouterParticipant(journalId, jwt.getSubject());
     }
 
+    // [ENTREE 3] [INVENTAIRE 4] Fin de saisie : le dernier participant passe le journal EN ATTENTE.
     @PostMapping("/terminer")
     public ParticipantJournalResponse terminerParticipation(
             @PathVariable Long journalId,

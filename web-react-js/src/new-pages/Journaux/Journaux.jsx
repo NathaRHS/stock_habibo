@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   ArrowDown,
   ArrowUp,
@@ -127,6 +127,7 @@ function EnTeteTriable({ cle, tri, onTri, children }) {
  * designer. Servie sous /new/journaux ; les anciennes listes restent en place.
  */
 function Journaux() {
+  const navigate = useNavigate();
   const springUrl = import.meta.env.VITE_SPRING_URL;
   const token = getAccessToken();
   const [journaux, setJournaux] = useState([]);
@@ -389,14 +390,15 @@ function Journaux() {
                       <td>
                         <div className={styles.iconeActions}>
                           {listeCommande && (
-                            <Link
+                            <button
                               aria-label={`Liste de commande de ${journal.reference}`}
-                              className={styles.icone}
+                              className={`${styles.icone} bouton-lien`}
+                              onClick={() => navigate(`/createListeArticle/${journal.id}`)}
                               title="Liste de commande"
-                              to={`/createListeArticle/${journal.id}`}
+                              type="button"
                             >
                               <ListChecks aria-hidden="true" size={20} />
-                            </Link>
+                            </button>
                           )}
                           <button
                             aria-label={`Télécharger la pièce jointe de ${journal.reference}`}
@@ -408,14 +410,15 @@ function Journaux() {
                           >
                             <Download aria-hidden="true" size={20} />
                           </button>
-                          <Link
+                          <button
                             aria-label={`Voir le journal ${journal.reference}`}
-                            className={`${styles.icone} ${styles.details}`}
+                            className={`${styles.icone} ${styles.details} bouton-lien`}
+                            onClick={() => navigate(adresseDetail(journal))}
                             title="Voir le journal"
-                            to={adresseDetail(journal)}
+                            type="button"
                           >
                             <Info aria-hidden="true" size={20} />
-                          </Link>
+                          </button>
                           <button
                             aria-label={`Supprimer le journal ${journal.reference}`}
                             className={`${styles.icone} ${styles.supprimer}`}

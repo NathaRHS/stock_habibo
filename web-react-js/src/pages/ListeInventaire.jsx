@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, ClipboardCheck, FileText, Search } from "lucide-react";
 import Sidebar from "../components/Sidebar";
-import { getAuthenticatedUser } from "../services/authService";
 import { chargerJournauxInventaire } from "../services/inventaireService";
 import "./css/ListeInventaire.css";
+import Pagination from "../components/Pagination";
+import { usePagination } from "../components/usePagination";
 
 function ListeInventaire() {
   const springUrl = import.meta.env.VITE_SPRING_URL;
-  const utilisateur = getAuthenticatedUser();
   const [journaux, setJournaux] = useState([]);
   const [recherche, setRecherche] = useState("");
   const [statutSelectionne, setStatutSelectionne] = useState("TOUS");
@@ -60,6 +60,8 @@ function ListeInventaire() {
     return correspondAuStatut && correspondARecherche;
   });
 
+  const { visibles, pagination } = usePagination(journauxAffiches, `${statutSelectionne}|${recherche}`);
+
   function calculerQuantiteComptee(journal) {
     let total = 0;
 
@@ -89,30 +91,6 @@ function ListeInventaire() {
       <Sidebar />
 
       <section className="inventaire-main-section">
-        <header className="inventaire-topbar">
-          <p>Opérations / Inventaires</p>
-
-          <label className="inventaire-topbar-search">
-            <Search size={16} />
-            <input
-              onChange={(event) => setRecherche(event.target.value)}
-              placeholder="Rechercher une référence"
-              type="search"
-              value={recherche}
-            />
-          </label>
-
-          <div className="inventaire-user">
-            <span className="inventaire-avatar">
-              {(utilisateur?.username ?? "AU").slice(0, 2).toUpperCase()}
-            </span>
-            <div>
-              <strong>{utilisateur?.username ?? "Auditeur"}</strong>
-              <small>Auditeur</small>
-            </div>
-          </div>
-        </header>
-
         <main className="inventaire-content">
           <header className="inventaire-heading">
             <div>
@@ -208,7 +186,7 @@ function ListeInventaire() {
                   </thead>
 
                   <tbody>
-                    {journauxAffiches.map((journal) => (
+                    {visibles.map((journal) => (
                       <tr key={journal.id}>
                         <td>
                           <div className="inventaire-reference">
@@ -273,10 +251,7 @@ function ListeInventaire() {
               </div>
             )}
 
-            <footer className="inventaire-list-footer">
-              <span>{journauxAffiches.length} session(s) affichée(s)</span>
-              <span>{journauxInventaire.length} au total</span>
-            </footer>
+            <Pagination {...pagination} />
           </section>
         </main>
       </section>

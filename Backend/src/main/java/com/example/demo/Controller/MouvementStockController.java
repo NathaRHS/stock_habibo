@@ -68,6 +68,9 @@ public class MouvementStockController {
         return mouvementStockService.calculerActivite(debut, fin);
     }
 
+
+    // validation de l'entrée
+    // [ENTREE 6] Affectation aux emplacements : c'est ici que le stock augmente.
     @PostMapping("/{journalId}/entree-stock")
     @ResponseStatus(HttpStatus.CREATED)
     public List<MouvementStockResponse> entreeStock(
@@ -79,6 +82,8 @@ public class MouvementStockController {
         return mouvementStockService.creerEntreeStock(journalId, request, matricule);
     }
 
+
+    // [SORTIE 6] Validation de la sortie : c'est ici que le stock diminue.
     @PostMapping ("/validerSortie/{journalId}")
     public List<MouvementStockResponse> validerSortie(@PathVariable  Long journalId){
         return mouvementStockService.validerSortie(journalId);

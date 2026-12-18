@@ -239,7 +239,7 @@ function Accueil() {
       <Sidebar />
 
       <section className="main-section">
-        <header className="accueil-entete">
+        {/* <header className="accueil-entete">
           <p className="accueil-fil">
             Dashboards <span>/</span> <strong>Par défaut</strong>
           </p>
@@ -254,7 +254,7 @@ function Accueil() {
             />
             <kbd>/</kbd>
           </label>
-        </header>
+        </header> */}
 
         <main className="accueil-contenu">
           <div className="accueil-titre">
@@ -360,7 +360,10 @@ function Accueil() {
               <ul>
                 {lignesEtat.map((ligne) => (
                   <li key={ligne.libelle}>
-                    <span>{ligne.libelle}</span>
+                    <span className="etat-libelle">
+                      {ligne.libelle}
+                      <strong>{ligne.valeur}</strong>
+                    </span>
                     <Pastilles part={part(ligne.valeur)} />
                   </li>
                 ))}
@@ -368,7 +371,7 @@ function Accueil() {
             </aside>
           </div>
 
-          <section className="carte carte-journaux apparition" style={{ "--i": 6 }} aria-label="Liste des journaux">
+          {/* <section className="carte carte-journaux apparition" style={{ "--i": 6 }} aria-label="Liste des journaux">
             <div className="journaux-texte">
               <h2>
                 Liste des journaux <span className="journaux-badge">Action récente</span>
@@ -406,7 +409,7 @@ function Accueil() {
                 <ChevronDown size={14} aria-hidden="true" />
               </label>
             </div>
-          </section>
+          </section> */}
         </main>
       </section>
     </div>

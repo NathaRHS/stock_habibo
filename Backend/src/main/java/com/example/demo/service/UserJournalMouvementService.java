@@ -86,6 +86,7 @@ public class UserJournalMouvementService {
         return versResponse(participation);
     }
 
+    
     public ParticipantJournalResponse terminerParticipation(Long journalId, String matricule) {
         JournalMouvement journal = journalRepository.findByIdForUpdate(journalId)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -123,13 +124,20 @@ public class UserJournalMouvementService {
         if (!participantActifRestant) {
             journalStatutService.changerStatut(journal, StatutJournalMouvementCode.EN_ATTENTE, user);
 
-            // Un administrateur peut ne pas être le seul : une notification chacun.
-            for (User admin : userRepository.findAllByRoleName("ADMIN")) {
-                notificationService.creer(
-                        NotificationCategorie.ENTREE,
-                        NotificationType.ENTREE_A_AFFECTER,
-                        NotificationPriorite.ATTENTION,
-                        admin, journal, null, null);
+            // Un inventaire est controle par l'auditeur, une entree par l'administrateur.
+            if ("INVENTAIRE".equalsIgnoreCase(journal.getTypeMouvementJournal().getNomTypeMouvement())) {
+                for (User auditeur : userRepository.findAllByRoleName("AUDITEUR")) {
+                    notificationService.creerInventaireTermine(auditeur, journal);
+                }
+            } else {
+                // Un administrateur peut ne pas être le seul : une notification chacun.
+                for (User admin : userRepository.findAllByRoleName("ADMIN")) {
+                    notificationService.creer(
+                            NotificationCategorie.ENTREE,
+                            NotificationType.ENTREE_A_AFFECTER,
+                            NotificationPriorite.ATTENTION,
+                            admin, journal, null, null);
+                }
             }
         }
 

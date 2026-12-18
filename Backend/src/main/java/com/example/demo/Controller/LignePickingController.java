@@ -39,6 +39,8 @@ public class LignePickingController {
         return lignePickingService.creerLigne(request);
     }
 
+    //meilleur parcours sortie
+    // [SORTIE 3] Génération du parcours : choix des lots, ordre de passage et réservation.
     @PostMapping("/generer-meilleur-parcours")
     public List<LignePickingResponse> genererMeilleurParcours(
             @RequestBody PickingCreateRequest request) {
@@ -49,12 +51,14 @@ public class LignePickingController {
                 request.rackDepartId());
     }
 
+    // [SORTIE 4] Prélèvement : l'opérateur scanne une étape (le stock ne change pas encore).
     @PostMapping("/scan")
     public ScanLigneResponse scan(@RequestBody ScanLigneRequest request) {
         return lignePickingService.scan(request);
     }
 
     // "Aucun produit ici" : ferme la ligne sans creer de mouvement de stock.
+    // [SORTIE 4] « Aucun produit » : l'étape est fermée, le manque ira au bon de reste.
     @PostMapping("/{lignePickingId}/impossible")
     public ScanLigneResponse declarerImpossible(@PathVariable Long lignePickingId) {
         return lignePickingService.declarerImpossible(lignePickingId);

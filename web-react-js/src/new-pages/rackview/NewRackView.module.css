@@ -1,3 +1,13 @@
+@keyframes clignoter {
+  from{
+    opacity: 0;
+  }
+  to{
+    opacity: 100;
+  }
+}
+
+
 .panel {
   min-width: 0;
   background: var(--color-surface);
