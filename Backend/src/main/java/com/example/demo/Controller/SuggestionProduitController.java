@@ -22,6 +22,7 @@ public class SuggestionProduitController {
         this.optimisationService = optimisationService;
     }
 
+    // [ENTREE 5] Suggestion automatique d'emplacements (ne modifie rien).
     @PostMapping ("/suggerer/{id}")
     public SuggestionProduitResponse suggererEmplacement(@PathVariable Long id,@RequestBody List<AffectationStockRequest>affectations) {
         return optimisationService.proposerEmplacements(id,affectations);

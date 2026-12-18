@@ -4,6 +4,8 @@ import { ArrowRight, ClipboardCheck, FileText, Search } from "lucide-react";
 import Sidebar from "../components/Sidebar";
 import { chargerJournauxInventaire } from "../services/inventaireService";
 import "./css/ListeInventaire.css";
+import Pagination from "../components/Pagination";
+import { usePagination } from "../components/usePagination";
 
 function ListeInventaire() {
   const springUrl = import.meta.env.VITE_SPRING_URL;
@@ -57,6 +59,8 @@ function ListeInventaire() {
 
     return correspondAuStatut && correspondARecherche;
   });
+
+  const { visibles, pagination } = usePagination(journauxAffiches, `${statutSelectionne}|${recherche}`);
 
   function calculerQuantiteComptee(journal) {
     let total = 0;
@@ -182,7 +186,7 @@ function ListeInventaire() {
                   </thead>
 
                   <tbody>
-                    {journauxAffiches.map((journal) => (
+                    {visibles.map((journal) => (
                       <tr key={journal.id}>
                         <td>
                           <div className="inventaire-reference">
@@ -247,10 +251,7 @@ function ListeInventaire() {
               </div>
             )}
 
-            <footer className="inventaire-list-footer">
-              <span>{journauxAffiches.length} session(s) affichée(s)</span>
-              <span>{journauxInventaire.length} au total</span>
-            </footer>
+            <Pagination {...pagination} />
           </section>
         </main>
       </section>

@@ -32,6 +32,7 @@ public class CommandeController {
         return commandeService.getAll(id);
     }
 
+    // [SORTIE 2] Enregistrement de la liste de commande (articles et quantités).
     @PostMapping("/insertAllCommande/{idJournal}")
     public CommandeResponseAll insertAllCommande(@RequestBody List<CommandeCreateRequest> commandes,
             @PathVariable Long idJournal) {

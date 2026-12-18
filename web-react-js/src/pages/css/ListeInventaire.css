@@ -299,3 +299,6 @@
   .inventaire-list-header { align-items: flex-start; flex-direction: column; }
 }
 
+.inventaire-table-wrapper + footer {
+  padding: 0 17px 14px;
+}

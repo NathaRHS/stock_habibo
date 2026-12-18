@@ -27,6 +27,7 @@ public class RangementController {
     }
 
     // POST : operateur ou administrateur (SecurityConfig).
+    // [ENTREE 7] L'opérateur confirme qu'un produit est rangé à son emplacement.
     @PostMapping("/rangements/{mouvementId}/poser")
     public LigneRangementResponse poser(@PathVariable Long mouvementId, @AuthenticationPrincipal Jwt jwt) {
         return rangementService.poser(mouvementId, jwt.getSubject());

@@ -3,7 +3,6 @@ import { NavLink } from "react-router-dom";
 import {
   ArrowDown,
   ArrowUp,
-  ChevronDown,
   ChevronsUpDown,
   MoreHorizontal,
   Search,
@@ -15,8 +14,8 @@ import VignetteArticle from "../../components/VignetteArticle";
 import CreateArticleConditionnement from "../../pages/creations/CreateArticleConditionnement";
 // Même feuille de style que la liste des journaux : le rendu est identique.
 import styles from "../ListeJournal/ListeJournal.module.css";
-
-const PAGE = 10;
+import Pagination from "../../components/Pagination";
+import { usePagination } from "../../components/usePagination";
 
 const normaliser = (valeur) =>
   String(valeur ?? "")
@@ -60,7 +59,6 @@ function ListeConditionnement2() {
   const [type, setType] = useState("TOUS");
   const [recherche, setRecherche] = useState("");
   const [tri, setTri] = useState({ cle: null, sens: 1 });
-  const [visibles, setVisibles] = useState(PAGE);
   const [modalOuvert, setModalOuvert] = useState(false);
   // Augmenté pour recharger la liste (après une suppression).
   const [version, setVersion] = useState(0);
@@ -131,20 +129,12 @@ function ListeConditionnement2() {
     });
   }, [conditionnements, type, recherche, tri]);
 
+  const { visibles, pagination } = usePagination(resultats, `${type}|${recherche}|${tri.cle}|${tri.sens}`);
+
   const trier = (cle) => {
     setTri((actuel) =>
       actuel.cle !== cle ? { cle, sens: 1 } : actuel.sens === 1 ? { cle, sens: -1 } : { cle: null, sens: 1 },
     );
-  };
-
-  const choisirType = (valeur) => {
-    setType(valeur);
-    setVisibles(PAGE);
-  };
-
-  const rechercher = (valeur) => {
-    setRecherche(valeur);
-    setVisibles(PAGE);
   };
 
   const supprimer = async (ligne) => {
@@ -199,7 +189,7 @@ function ListeConditionnement2() {
             <div className={styles.segmented} role="group" aria-label="Type de conditionnement">
               <button
                 className={type === "TOUS" ? styles.segmentActive : undefined}
-                onClick={() => choisirType("TOUS")}
+                onClick={() => setType("TOUS")}
                 type="button"
               >
                 Tous <span>{conditionnements.length}</span>
@@ -208,7 +198,7 @@ function ListeConditionnement2() {
                 <button
                   className={type === cle ? styles.segmentActive : undefined}
                   key={cle}
-                  onClick={() => choisirType(cle)}
+                  onClick={() => setType(cle)}
                   type="button"
                 >
                   {cle.charAt(0) + cle.slice(1).toLowerCase()} <span>{nombre}</span>
@@ -221,7 +211,7 @@ function ListeConditionnement2() {
             <Search size={18} aria-hidden="true" />
             <input
               aria-label="Rechercher un conditionnement"
-              onChange={(event) => rechercher(event.target.value)}
+              onChange={(event) => setRecherche(event.target.value)}
               placeholder="Rechercher"
               type="search"
               value={recherche}
@@ -268,7 +258,7 @@ function ListeConditionnement2() {
                   </td>
                 </tr>
               ) : (
-                resultats.slice(0, visibles).map((ligne) => (
+                visibles.map((ligne) => (
                   <LigneConditionnement
                     key={ligne.id}
                     ligne={ligne}
@@ -281,12 +271,7 @@ function ListeConditionnement2() {
           </table>
         </div>
 
-        {!enChargement && resultats.length > visibles && (
-          <button className={styles.loadMore} onClick={() => setVisibles((n) => n + PAGE)} type="button">
-            Afficher plus
-            <ChevronDown size={18} aria-hidden="true" />
-          </button>
-        )}
+        <Pagination {...pagination} />
       </main>
 
       <Modal ouverte={modalOuvert} onClose={() => setModalOuvert(false)} titre="Ajouter un conditionnement">

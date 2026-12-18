@@ -425,13 +425,6 @@ function RackView() {
             </section>
             <div className={styles.ajout}>
               <button
-                className={styles.boutonSecondaire}
-                type="button"
-                disabled
-              >
-                Ajouter un emplacement
-              </button>
-              <button
                 className={styles.boutonPrincipal}
                 onClick={() => navigate(`/rack/create/lastRack=${racks?.[racks.length - 1]?.name}`)}
                 type="button"

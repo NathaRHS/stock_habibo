@@ -51,6 +51,7 @@ public class JournalMouvementController {
         this.bonEcartPdfService = bonEcartPdfService;
     }
 
+    // [ENTREE 1] [INVENTAIRE 1] [SORTIE 1] Création du journal, au statut EN COURS.
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public JournalMouvementResponse create(@RequestBody JournalMouvementRequest request) {
@@ -91,6 +92,7 @@ public class JournalMouvementController {
         return service.updateStatutJournal(id, request.statutId());
     }
 
+    // [ENTREE 4] [INVENTAIRE 6] Validation par l'admin (entrée) ou l'auditeur (inventaire).
     @PostMapping("/{id}/valider")
     public JournalMouvementResponse valider(@PathVariable Long id) {
         return service.valider(id);
@@ -122,6 +124,7 @@ public class JournalMouvementController {
     }
 
     // Sortie : joint le bon de livraison envoye par /upload ({ "url": "uploads/..." }).
+    // [SORTIE 5] L'admin joint le bon de livraison avant de valider la sortie.
     @PostMapping("/{id}/bon-livraison")
     public JournalMouvementResponse attacherBonLivraison(
             @PathVariable Long id, @RequestBody java.util.Map<String, String> corps) {
@@ -129,6 +132,7 @@ public class JournalMouvementController {
     }
 
     // Entree : le corps liste les lots en ecart. Autres types : corps facultatif.
+    // [ENTREE 4] L'admin signale un écart avec le bon fournisseur (statut MODIFIE).
     @PostMapping("/{id}/demander-modification")
     public JournalMouvementResponse demanderModification(
             @PathVariable Long id,
@@ -148,6 +152,8 @@ public class JournalMouvementController {
                 .body(pdf);
     }
 
+    //scan entrée
+    // [ENTREE 2] Réception : l'opérateur scanne un produit reçu (le stock ne change pas).
     @PostMapping("/{journalId}/scans")
     public DetailJournalResponse scan(
             @PathVariable Long journalId,
@@ -156,6 +162,9 @@ public class JournalMouvementController {
         return service.scanArticle(journalId, request,matricule);
     }
 
+
+    //scan inventaire
+    // [INVENTAIRE 3] L'inventoriste compte un lot ; le stock théorique est figé au premier scan.
     @PostMapping("/{journalId}/inventaire/scans")
     public ComptageInventaireResponse scanInventaire(
             @PathVariable Long journalId,

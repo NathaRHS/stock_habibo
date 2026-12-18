@@ -86,6 +86,7 @@ public class UserJournalMouvementService {
         return versResponse(participation);
     }
 
+    
     public ParticipantJournalResponse terminerParticipation(Long journalId, String matricule) {
         JournalMouvement journal = journalRepository.findByIdForUpdate(journalId)
                 .orElseThrow(() -> new ResponseStatusException(

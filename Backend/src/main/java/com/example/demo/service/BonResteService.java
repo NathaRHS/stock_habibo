@@ -117,6 +117,7 @@ public class BonResteService {
      * ce bon est une consequence de la sortie validee, il ne doit pas etre bloque
      * par un inventaire en cours.
      */
+    // [SORTIE 7] Bon de reste : une nouvelle sortie reprend les quantités manquantes.
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<JournalMouvement> creerBonReste(JournalMouvement origine) {
         Map<Commande, Integer> restes = calculerRestes(origine);

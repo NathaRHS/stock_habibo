@@ -6,6 +6,8 @@ import Button from "../../components/Button";
 import PageLayout from "../../components/PageLayout";
 import Panel from "../../components/Panel";
 import "../css/CreatePaletteConditionnement.css";
+import Pagination from "../../components/Pagination";
+import { usePagination } from "../../components/usePagination";
 
 const initialForm = {
   articleConditionnementId: "",
@@ -22,6 +24,8 @@ function CreatePaletteConditionnement() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  const { visibles, pagination } = usePagination(regles, "");
 
   const chargerDonnees = useCallback(async () => {
     const token = getAccessToken();
@@ -255,7 +259,7 @@ function CreatePaletteConditionnement() {
                   </tr>
                 </thead>
                 <tbody>
-                  {regles.map((regle) => {
+                  {visibles.map((regle) => {
                     const conditionnement = trouverConditionnement(regle.articleConditionnementId);
                     return (
                       <tr key={regle.id}>
@@ -275,6 +279,7 @@ function CreatePaletteConditionnement() {
               </table>
             </div>
           )}
+          <Pagination {...pagination} />
         </Panel>
     </PageLayout>
   );

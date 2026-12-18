@@ -15,8 +15,8 @@ import CreateArticleModal from "../../components/CreateArticleModal";
 import VignetteArticle from "../../components/VignetteArticle";
 // Même feuille de style que la liste des journaux : le rendu est identique.
 import styles from "../ListeJournal/ListeJournal.module.css";
-
-const PAGE = 10;
+import Pagination from "../../components/Pagination";
+import { usePagination } from "../../components/usePagination";
 
 const normaliser = (valeur) =>
   String(valeur ?? "")
@@ -65,7 +65,6 @@ function ListeArticle() {
   const [societe, setSociete] = useState("");
   const [recherche, setRecherche] = useState("");
   const [tri, setTri] = useState({ cle: null, sens: 1 });
-  const [visibles, setVisibles] = useState(PAGE);
   const [modalOuvert, setModalOuvert] = useState(false);
   // Article de départ quand on ajoute une variante (null = nouvel article).
   const [articleBase, setArticleBase] = useState(null);
@@ -158,19 +157,13 @@ function ListeArticle() {
     });
   }, [lignes, type, societe, recherche, tri]);
 
+  const { visibles, pagination } = usePagination(resultats, `${type}|${societe}|${recherche}|${tri.cle}|${tri.sens}`);
+
   const trier = (cle) => {
     setTri((actuel) =>
       actuel.cle !== cle ? { cle, sens: 1 } : actuel.sens === 1 ? { cle, sens: -1 } : { cle: null, sens: 1 },
     );
   };
-
-  const avecReset = (setter) => (valeur) => {
-    setter(valeur);
-    setVisibles(PAGE);
-  };
-  const choisirType = avecReset(setType);
-  const choisirSociete = avecReset(setSociete);
-  const rechercher = avecReset(setRecherche);
 
   const ouvrirNouvelArticle = () => {
     setArticleBase(null);
@@ -255,7 +248,7 @@ function ListeArticle() {
             <div className={styles.segmented} role="group" aria-label="Type de produit">
               <button
                 className={type === "TOUS" ? styles.segmentActive : undefined}
-                onClick={() => choisirType("TOUS")}
+                onClick={() => setType("TOUS")}
                 type="button"
               >
                 Tous <span>{lignes.length}</span>
@@ -264,7 +257,7 @@ function ListeArticle() {
                 <button
                   className={type === cle ? styles.segmentActive : undefined}
                   key={cle}
-                  onClick={() => choisirType(cle)}
+                  onClick={() => setType(cle)}
                   type="button"
                 >
                   {cle.charAt(0) + cle.slice(1).toLowerCase()} <span>{nombre}</span>
@@ -274,7 +267,7 @@ function ListeArticle() {
 
             <label className={styles.select}>
               <span className={styles.srOnly}>Filtrer par société</span>
-              <select onChange={(event) => choisirSociete(event.target.value)} value={societe}>
+              <select onChange={(event) => setSociete(event.target.value)} value={societe}>
                 <option value="">Société</option>
                 {societes.map((nom) => (
                   <option key={nom} value={nom}>
@@ -290,7 +283,7 @@ function ListeArticle() {
             <Search size={18} aria-hidden="true" />
             <input
               aria-label="Rechercher un article"
-              onChange={(event) => rechercher(event.target.value)}
+              onChange={(event) => setRecherche(event.target.value)}
               placeholder="Rechercher"
               type="search"
               value={recherche}
@@ -340,7 +333,7 @@ function ListeArticle() {
                   </td>
                 </tr>
               ) : (
-                resultats.slice(0, visibles).map((article) => (
+                visibles.map((article) => (
                   <LigneArticle
                     article={article}
                     key={article.id}
@@ -354,12 +347,7 @@ function ListeArticle() {
           </table>
         </div>
 
-        {!enChargement && resultats.length > visibles && (
-          <button className={styles.loadMore} onClick={() => setVisibles((n) => n + PAGE)} type="button">
-            Afficher plus
-            <ChevronDown size={18} aria-hidden="true" />
-          </button>
-        )}
+        <Pagination {...pagination} />
       </main>
 
       <CreateArticleModal
@@ -392,7 +380,7 @@ function LigneArticle({ article, onPhoto, onSupprimer, onVariante }) {
     <tr>
       <td>
         <div className={styles.identity}>
-          <VignetteArticle nom={article.nomArticle} photoUrl={article.photoUrl} taille={36} />
+          <VignetteArticle  nom={article.nomArticle} photoUrl={article.photoUrl} taille={36} />
           <div>
             <strong>{article.nomArticle}</strong>
             <small>

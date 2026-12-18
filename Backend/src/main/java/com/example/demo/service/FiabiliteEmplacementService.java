@@ -75,10 +75,7 @@ public class FiabiliteEmplacementService {
                 parametreService.valeurDecimale(CleParametreSuggestion.EXCLUSION_TAUX_PCT));
     }
 
-    /**
-     * Fiabilite de chaque emplacement demande, en une seule requete.
-     * Un emplacement absent du resultat n'a aucun comptage dans la periode.
-     */
+    // Calcul de la fiabilité d'un emplacement
     public Map<Long, Fiabilite> evaluer(Collection<Long> emplacementIds, Reglages reglages) {
         if (emplacementIds == null || emplacementIds.isEmpty()) {
             return Map.of();

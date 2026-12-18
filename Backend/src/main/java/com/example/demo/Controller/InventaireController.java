@@ -35,6 +35,7 @@ public class InventaireController {
 
     // Reajuste le stock d'apres les ecarts d'un inventaire valide, puis le cloture.
     // POST : reserve a l'administrateur (SecurityConfig).
+    // [INVENTAIRE 7] Réajustement : c'est ici que le stock est corrigé, puis le journal est CLOTURE.
     @PostMapping("/{id}/ajuster")
     public AjustementInventaireResponse ajuster(
             @PathVariable Long id,
@@ -43,6 +44,9 @@ public class InventaireController {
         return ajustementInventaireService.ajuster(id, request, jwt.getSubject());
     }
 
+
+    //inventaire d'un journal
+    // [INVENTAIRE 5] Contrôle des écarts : quantité comptée moins stock théorique.
     @GetMapping("/{id}")
     public ControleInventaireResponse inventaire(@PathVariable Long id) {
         System.out.println("id: " + id);

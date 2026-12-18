@@ -17,11 +17,11 @@ import { chargerActivites, chargerTypesEvenement } from "../../services/journalU
 // Même feuille de style que la liste des journaux : le tableau est identique.
 import styles from "../ListeJournal/ListeJournal.module.css";
 import extra from "./Activites.module.css";
+import Pagination from "../../components/Pagination";
+import { usePagination } from "../../components/usePagination";
 
 // Événements chargés d'un coup (les plus récents) ; l'affichage se fait ensuite par pages.
 const TAILLE_CHARGEMENT = 100;
-const PAGE = 10;
-
 const LIBELLES_CIBLE = {
   USER: "Utilisateur",
   ARTICLE: "Article",
@@ -115,7 +115,6 @@ function Activites() {
   const [utilisateurs, setUtilisateurs] = useState([]);
   const [recherche, setRecherche] = useState("");
   const [tri, setTri] = useState({ cle: "date", sens: -1 });
-  const [visibles, setVisibles] = useState(PAGE);
 
   // Résultat de la dernière recherche, avec les filtres qui l'ont produit :
   // tant qu'ils diffèrent des filtres actuels, une recherche est en cours.
@@ -170,7 +169,6 @@ function Activites() {
   const changerFiltre = (evenement) => {
     const { name, value } = evenement.target;
     setFiltres((actuels) => ({ ...actuels, [name]: value }));
-    setVisibles(PAGE);
   };
 
   // Une ligne = un événement mis en forme pour le tableau.
@@ -207,6 +205,8 @@ function Activites() {
     });
   }, [lignes, recherche, tri]);
 
+  const { visibles, pagination } = usePagination(resultats, `${cleFiltres}|${recherche}|${tri.cle}|${tri.sens}`);
+
   const trierColonne = (cle) => {
     setTri((actuel) => (actuel.cle === cle ? { cle, sens: actuel.sens * -1 } : { cle, sens: 1 }));
   };
@@ -239,7 +239,6 @@ function Activites() {
   const reinitialiser = () => {
     setFiltres(FILTRES_VIDES);
     setRecherche("");
-    setVisibles(PAGE);
   };
 
   return (
@@ -318,7 +317,6 @@ function Activites() {
               aria-label="Rechercher dans les activités"
               onChange={(event) => {
                 setRecherche(event.target.value);
-                setVisibles(PAGE);
               }}
               placeholder="Rechercher"
               type="search"
@@ -346,6 +344,9 @@ function Activites() {
                 <EnTeteTriable cle="cible" onTri={trierColonne} tri={tri}>
                   Cible
                 </EnTeteTriable>
+                 <EnTeteTriable cle="cible" onTri={trierColonne} tri={tri}>
+                  nom
+                </EnTeteTriable>
                 <th>Détails</th>
                 <EnTeteTriable cle="date" onTri={trierColonne} tri={tri}>
                   Date
@@ -366,18 +367,13 @@ function Activites() {
                   </td>
                 </tr>
               ) : (
-                resultats.slice(0, visibles).map((ligne) => <LigneActivite key={ligne.id} ligne={ligne} />)
+                visibles.map((ligne) => <LigneActivite key={ligne.id} ligne={ligne} />)
               )}
             </tbody>
           </table>
         </div>
 
-        {!chargement && resultats.length > visibles && (
-          <button className={styles.loadMore} onClick={() => setVisibles((n) => n + PAGE)} type="button">
-            Afficher plus
-            <ChevronDown aria-hidden="true" size={18} />
-          </button>
-        )}
+        <Pagination {...pagination} />
 
         {resultat.total > resultat.elements.length && (
           <p className={extra.note}>
@@ -421,6 +417,7 @@ function LigneActivite({ ligne }) {
           <span className={styles.muted}>--</span>
         )}
       </td>
+      <td>{ligne.nom}</td>
       <td>
         {ligne.details ? (
           <span className={`${styles.document} ${extra.details}`} title={ligne.details}>

@@ -26,8 +26,8 @@ public class StockController {
         return stockService.getAllStocksParEmplacement();
     }
 
-    // Lots presents dans un emplacement (article + DLC + DLV) : l'operateur
-    // d'inventaire touche le sien au lieu de taper les dates.
+    //propose les lots présents dans un emplacements
+    // [INVENTAIRE 2] Lots présents dans l'emplacement choisi par l'inventoriste.
     @GetMapping("/emplacements/{emplacementId}/lots")
     public List<LotEmplacementResponse> lotsEmplacement(@PathVariable Long emplacementId) {
         return stockService.getLotsEmplacement(emplacementId);
@@ -38,7 +38,6 @@ public class StockController {
         return  stockService.getFicheProduit(id);
     }
 
-    // @GetMapping("/getListeEmplacementTotal")
     
 
     @GetMapping("/articles/{articleId}/emplacements")

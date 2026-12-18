@@ -5,6 +5,8 @@ import { getAccessToken } from "../services/authService";
 import PageLayout from "../components/PageLayout";
 import Panel from "../components/Panel";
 import CreateTypeConditionnement from "./creations/CreateTypeConditionnement";
+import Pagination from "../components/Pagination";
+import { usePagination } from "../components/usePagination";
 
 function ListeTypeConditionnement() {
   const navigate = useNavigate();
@@ -13,6 +15,8 @@ function ListeTypeConditionnement() {
   const [typesConditionnement, setTypesConditionnement] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const { visibles, pagination } = usePagination(typesConditionnement, "");
 
   useEffect(() => {
     const chargerTypesConditionnement = async () => {
@@ -91,7 +95,7 @@ function ListeTypeConditionnement() {
               </tr>
             </thead>
             <tbody>
-              {typesConditionnement.map((type) => (
+              {visibles.map((type) => (
                 <tr key={type.id}>
                   <td><strong>{type.nomConditionnement}</strong></td>
                 </tr>
@@ -99,6 +103,7 @@ function ListeTypeConditionnement() {
             </tbody>
           </table>
         )}
+        <Pagination {...pagination} />
       </Panel>
     </PageLayout>
   );

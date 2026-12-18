@@ -239,7 +239,7 @@ function Accueil() {
       <Sidebar />
 
       <section className="main-section">
-        <header className="accueil-entete">
+        {/* <header className="accueil-entete">
           <p className="accueil-fil">
             Dashboards <span>/</span> <strong>Par défaut</strong>
           </p>
@@ -254,7 +254,7 @@ function Accueil() {
             />
             <kbd>/</kbd>
           </label>
-        </header>
+        </header> */}
 
         <main className="accueil-contenu">
           <div className="accueil-titre">

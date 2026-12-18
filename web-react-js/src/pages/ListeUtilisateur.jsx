@@ -7,6 +7,8 @@ import { getAccessToken } from "../services/authService";
 import "./css/CreateUtilisateur.css";
 // Même feuille de style que les listes d'articles et de journaux.
 import styles from "../new-pages/ListeJournal/ListeJournal.module.css";
+import Pagination from "../components/Pagination";
+import { usePagination } from "../components/usePagination";
 
 function ListeUtilisateur() {
   const navigate = useNavigate();
@@ -79,6 +81,8 @@ function ListeUtilisateur() {
     else if (tri.sens === 1) setTri({ cle, sens: -1 });
     else setTri({ cle: null, sens: 1 });
   };
+
+  const { visibles, pagination } = usePagination(resultats, `${role}|${recherche}|${tri.cle}|${tri.sens}`);
 
   return (
     <div className={styles.shell}>
@@ -175,7 +179,7 @@ function ListeUtilisateur() {
                   </td>
                 </tr>
               ) : (
-                resultats.map((utilisateur) => (
+                visibles.map((utilisateur) => (
                   <tr key={utilisateur.id}>
                     <td>
                       <LienUser
@@ -196,6 +200,7 @@ function ListeUtilisateur() {
             </tbody>
           </table>
         </div>
+        <Pagination {...pagination} />
       </main>
     </div>
   );
